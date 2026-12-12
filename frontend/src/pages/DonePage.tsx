@@ -1,0 +1,28 @@
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { formatDay, formatSom } from '../lib/format';
+import type { Booking } from '../types';
+import { Icon } from '../components/Icon';
+
+export function DonePage() {
+  const booking = (useLocation().state as { booking?: Booking } | null)?.booking;
+  if (!booking) return <Navigate to="/" replace />;
+
+  return (
+    <div className="page">
+      <div className="done">
+        <span className="done-icon"><Icon name="check" size={28} strokeWidth={2.5} color="var(--ok)" /></span>
+        <h1 style={{ fontSize: 26 }}>Место забронировано</h1>
+        <p style={{ margin: 0, fontSize: 16 }}>
+          {booking.tourName}, {formatDay(booking.departureDate)} — {booking.people} чел., {formatSom(booking.totalPrice)}.
+        </p>
+        <p className="muted" style={{ margin: 0 }}>
+          Номер брони <strong>#{booking.id}</strong>. Менеджер напишет вам в WhatsApp с деталями сбора.
+        </p>
+        <div className="done-actions">
+          <Link to="/history" className="btn">Мои брони</Link>
+          <Link to="/" className="btn btn-outline">Смотреть другие туры</Link>
+        </div>
+      </div>
+    </div>
+  );
+}

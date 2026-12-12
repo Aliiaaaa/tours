@@ -1,11 +1,13 @@
-# Kettik — бэкенд сайта групповых туров
+# Kettik — сайт групповых туров (Spring Boot + React)
 
 Сайт для турфирмы, которая возит группы из Бишкека: однодневные и многодневные туры
 по Кыргызстану, Казахстану и Узбекистану. Клиент смотрит туры, видит даты и свободные места
 и бронирует онлайн. Менеджер видит заявки и ведёт их по статусам.
 
-**Стек:** Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA (Hibernate), PostgreSQL,
+**Бэкенд:** Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA (Hibernate), PostgreSQL,
 Bean Validation, JUnit 5, Mockito, AssertJ, Maven.
+
+**Фронтенд:** React 19, TypeScript, Vite, React Router (папка `frontend/`).
 
 ## Как запустить
 
@@ -22,10 +24,18 @@ Bean Validation, JUnit 5, Mockito, AssertJ, Maven.
    mvn spring-boot:run          # если Maven установлен
    ```
    или класс `KettikApplication` прямо из IDE.
-3. При первом запуске база заполнится примерами туров.
-4. Открой сайт: **http://localhost:8080** — туры, расписание, страница тура, бронь и личный кабинет.
-   Кабинет менеджера: **http://localhost:8080/manager.html**
-5. Примеры запросов к API — в файле `requests.http`.
+3. При первом запуске база заполнится примерами туров. Проверь API: http://localhost:8080/api/tours
+4. Фронтенд (нужен Node.js 18+), во втором терминале:
+   ```
+   cd frontend
+   npm install      # один раз
+   npm run dev      # сайт на http://localhost:5173
+   ```
+   Во время разработки Vite пересылает запросы `/api/...` в Spring Boot на 8080.
+   Кабинет менеджера: http://localhost:5173/manager
+5. Сборка для «боевого» запуска: `npm run build` — готовый сайт попадёт в
+   `src/main/resources/static`, и тогда всё работает с одного адреса http://localhost:8080
+6. Примеры запросов к API — в файле `requests.http`.
 
 Тесты: `mvn test`
 
@@ -40,12 +50,13 @@ dto         → что приходит в API и что уходит из не�
 exception   → свои ошибки и единый обработчик (GlobalExceptionHandler)
 config      → настройки и стартовые данные
 
-resources/static → фронтенд (HTML + CSS + JavaScript без фреймворков)
-  index.html     → сайт для клиентов: туры, расписание, тур, бронь,
-                   личный кабинет (история броней, избранное, профиль)
-  manager.html   → кабинет менеджера: заявки, статусы, заметки, сводка
-  js/api.js      → все запросы к бэкенду в одном месте
-  js/store.js    → данные гостя в браузере (профиль, избранное, номера броней)
+frontend/src → фронтенд на React + TypeScript
+  App.tsx        → все адреса сайта (React Router)
+  pages/         → экраны: туры, расписание, тур, оформление, кабинет, менеджер
+  components/    → шапка, карточка тура, боковая панель кабинета и т.д.
+  api/client.ts  → все запросы к бэкенду в одном месте, с типами
+  store/         → данные гостя в браузере (профиль, избранное, номера броней)
+  types.ts       → типы данных — те же поля, что в DTO на Java
 ```
 
 ### Модель данных
