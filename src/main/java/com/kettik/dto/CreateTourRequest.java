@@ -1,0 +1,42 @@
+package com.kettik.dto;
+
+import com.kettik.entity.Country;
+import com.kettik.entity.TourKind;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
+import java.util.List;
+
+/** Менеджер добавляет новый тур. price = null означает «цена по запросу». */
+public record CreateTourRequest(
+        @NotBlank(message = "Укажите название тура")
+        @Size(max = 150)
+        String name,
+
+        @NotNull(message = "Укажите страну")
+        Country country,
+
+        @NotNull(message = "Укажите формат тура")
+        TourKind kind,
+
+        @Min(value = 1, message = "Тур длится минимум 1 день")
+        int durationDays,
+
+        @Positive(message = "Цена должна быть больше нуля")
+        Integer price,
+
+        @Positive(message = "Старая цена должна быть больше нуля")
+        Integer oldPrice,
+
+        @Size(max = 200)
+        String place,
+
+        @Size(max = 2000)
+        String description,
+
+        List<String> included
+) {
+}

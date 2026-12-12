@@ -1,0 +1,74 @@
+### Примеры запросов. В VS Code открой этот файл с расширением "REST Client" и нажимай "Send Request".
+
+### Все туры
+GET http://localhost:8080/api/tours
+
+### Только однодневные туры по Кыргызстану
+GET http://localhost:8080/api/tours?country=KG&kind=ONE_DAY
+
+### Страница тура (подставь id из списка)
+GET http://localhost:8080/api/tours/1
+
+### Расписание на день (подставь дату на ближайшей неделе)
+GET http://localhost:8080/api/schedule?date=2026-12-19
+
+### Забронировать (tripDateId возьми из страницы тура -> dates[].id)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "tripDateId": 1,
+  "customerName": "Алия",
+  "phone": "+996 555 123 456",
+  "people": 2
+}
+
+### Ошибка валидации: пустое имя, 0 человек
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "tripDateId": 1,
+  "customerName": "",
+  "phone": "abc",
+  "people": 0
+}
+
+### Менеджер: все заявки
+GET http://localhost:8080/api/manager/bookings
+
+### Менеджер: только новые заявки
+GET http://localhost:8080/api/manager/bookings?status=NEW
+
+### Менеджер: подтвердить бронь
+PATCH http://localhost:8080/api/manager/bookings/1
+Content-Type: application/json
+
+{
+  "status": "CONFIRMED",
+  "managerNote": "Созвонились, оплатит завтра"
+}
+
+### Менеджер: добавить тур
+POST http://localhost:8080/api/manager/tours
+Content-Type: application/json
+
+{
+  "name": "Сон-Куль",
+  "country": "KG",
+  "kind": "MULTI_DAY",
+  "durationDays": 2,
+  "price": 9500,
+  "place": "Нарынская область",
+  "description": "Высокогорное озеро и ночь в юрте.",
+  "included": ["Трансфер", "Питание", "Проживание в юртах", "Услуги гида"]
+}
+
+### Менеджер: добавить дату к туру
+POST http://localhost:8080/api/manager/tours/1/dates
+Content-Type: application/json
+
+{
+  "departureDate": "2027-01-10",
+  "capacity": 18
+}

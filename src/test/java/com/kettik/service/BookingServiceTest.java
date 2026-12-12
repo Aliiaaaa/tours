@@ -1,0 +1,163 @@
+package com.kettik.service;
+
+import com.kettik.dto.BookingResponse;
+import com.kettik.dto.CreateBookingRequest;
+import com.kettik.dto.UpdateBookingRequest;
+import com.kettik.entity.Booking;
+import com.kettik.entity.BookingStatus;
+import com.kettik.entity.Country;
+import com.kettik.entity.Organizer;
+import com.kettik.entity.Tour;
+import com.kettik.entity.TourKind;
+import com.kettik.entity.TripDate;
+import com.kettik.exception.BookingException;
+import com.kettik.exception.NotFoundException;
+import com.kettik.repository.BookingRepository;
+import com.kettik.repository.TripDateRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Юнит-тесты логики брони. База не нужна: репозитории подменены Mockito,
+ * а «сегодня» всегда 1 марта 2027 благодаря фиксированным часам.
+ */
+@ExtendWith(MockitoExtension.class)
+class BookingServiceTest {
+
+    private static final ZoneId BISHKEK = ZoneId.of("Asia/Bishkek");
+    private static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
+
+    @Mock
+    private BookingRepository bookingRepository;
+    @Mock
+    private TripDateRepository tripDateRepository;
+
+    private BookingService bookingService;
+    private Tour tour;
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = Clock.fixed(TODAY.atStartOfDay(BISHKEK).toInstant(), BISHKEK);
+        bookingService = new BookingService(bookingRepository, tripDateRepository, clock);
+        Organizer kettik = new Organizer("Kettik", "+996 555 000 000", "@kettik.kg");
+        tour = new Tour(kettik, "Ала-Арча", Country.KG, TourKind.ONE_DAY, 1, 1100, null,
+                "Чуйская область", "Описание", List.of("Трансфер"));
+    }
+
+    @Test
+    void create_success_reservesSeatsAndCalculatesTotal() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        when(tripDateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(date));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BookingResponse response = bookingService.create(
+                new CreateBookingRequest(1L, "Алия", "+996 555 123 456", 3));
+
+        assertThat(response.totalPrice()).isEqualTo(3300);
+        assertThat(response.status()).isEqualTo(BookingStatus.NEW);
+        assertThat(date.getAvailableSeats()).isEqualTo(7);
+    }
+
+    @Test
+    void create_notEnoughSeats_throwsAndSavesNothing() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 2);
+        when(tripDateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(date));
+
+        assertThatThrownBy(() -> bookingService.create(
+                new CreateBookingRequest(1L, "Алия", "+996 555 123 456", 3)))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("осталось мест: 2");
+
+        assertThat(date.getAvailableSeats()).isEqualTo(2);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void create_pastDate_throws() {
+        TripDate date = new TripDate(tour, TODAY.minusDays(1), 10);
+        when(tripDateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(date));
+
+        assertThatThrownBy(() -> bookingService.create(
+                new CreateBookingRequest(1L, "Алия", "+996 555 123 456", 1)))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("прошла");
+    }
+
+    @Test
+    void create_priceOnRequest_throws() {
+        tour.setPrice(null);
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        when(tripDateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(date));
+
+        assertThatThrownBy(() -> bookingService.create(
+                new CreateBookingRequest(1L, "Алия", "+996 555 123 456", 1)))
+                .isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void create_unknownTripDate_throwsNotFound() {
+        when(tripDateRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingService.create(
+                new CreateBookingRequest(99L, "Алия", "+996 555 123 456", 1)))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void update_cancel_releasesSeats() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        date.reserveSeats(4);
+        Booking booking = new Booking(date, "Алия", "+996 555 123 456", 4, 1100);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+        when(tripDateRepository.findByIdForUpdate(any())).thenReturn(Optional.of(date));
+
+        BookingResponse response = bookingService.update(7L,
+                new UpdateBookingRequest(BookingStatus.CANCELLED, "Клиент передумал"));
+
+        assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(response.managerNote()).isEqualTo("Клиент передумал");
+        assertThat(date.getAvailableSeats()).isEqualTo(10);
+    }
+
+    @Test
+    void update_reopenCancelledBooking_throws() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        Booking booking = new Booking(date, "Алия", "+996 555 123 456", 2, 1100);
+        booking.setStatus(BookingStatus.CANCELLED);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.update(7L,
+                new UpdateBookingRequest(BookingStatus.CONFIRMED, null)))
+                .isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void update_confirm_doesNotTouchSeats() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        date.reserveSeats(2);
+        Booking booking = new Booking(date, "Алия", "+996 555 123 456", 2, 1100);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+
+        bookingService.update(7L, new UpdateBookingRequest(BookingStatus.CONFIRMED, null));
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(date.getAvailableSeats()).isEqualTo(8);
+        verify(tripDateRepository, never()).findByIdForUpdate(any());
+    }
+}

@@ -1,0 +1,17 @@
+# Быстрый способ поднять PostgreSQL, если он не установлен:
+#   docker compose up -d
+services:
+  postgres:
+    image: postgres:16
+    container_name: kettik-postgres
+    environment:
+      POSTGRES_DB: kettik
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - kettik-data:/var/lib/postgresql/data
+
+volumes:
+  kettik-data:
