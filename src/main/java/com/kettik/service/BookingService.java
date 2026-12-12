@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -74,6 +75,26 @@ public class BookingService {
         return DtoMapper.toResponse(bookingRepository.save(booking));
     }
 
+    /**
+     * «Мои брони» для клиента без регистрации.
+     * Браузер хранит номера своих броней, а сервер отдаёт только те,
+     * у которых совпадает телефон — так чужую бронь по номеру не подсмотреть.
+     */
+    public List<BookingResponse> findMine(List<Long> ids, String phone) {
+        if (ids == null || ids.isEmpty() || phone == null || phone.isBlank()) {
+            return List.of();
+        }
+        if (ids.size() > 50) {
+            throw new IllegalArgumentException("Слишком много броней в одном запросе");
+        }
+        String digits = onlyDigits(phone);
+        return bookingRepository.findAllById(ids).stream()
+                .filter(b -> onlyDigits(b.getPhone()).equals(digits))
+                .sorted(Comparator.comparing(Booking::getCreatedAt).reversed())
+                .map(DtoMapper::toResponse)
+                .toList();
+    }
+
     public BookingResponse get(Long bookingId) {
         return DtoMapper.toResponse(findBooking(bookingId));
     }
@@ -105,6 +126,10 @@ public class BookingService {
             booking.setManagerNote(request.managerNote().trim());
         }
         return DtoMapper.toResponse(booking);
+    }
+
+    private static String onlyDigits(String value) {
+        return value == null ? "" : value.replaceAll("\\D", "");
     }
 
     private Booking findBooking(Long bookingId) {

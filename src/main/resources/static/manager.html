@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kettik — кабинет менеджера</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Yellowtail&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-pill">
+      <a href="index.html" class="logo">Kettik</a>
+      <nav class="nav" aria-label="Меню менеджера">
+        <a href="manager.html" aria-current="page">Заявки</a>
+        <a href="index.html">Сайт для клиентов</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="btn btn-outline" id="refresh">Обновить</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <h1 class="h-page">Заявки</h1>
+    <p class="sublead" style="margin-bottom:0">Брони с сайта. Меняйте статус по мере работы с клиентом.</p>
+
+    <!-- Сводка по статусам — это и есть воронка продаж -->
+    <div class="stats" id="stats"></div>
+
+    <div class="toolbar" style="margin-top:20px">
+      <div class="group" role="group" aria-label="Статус" id="status-filter"></div>
+    </div>
+
+    <div id="bookings"><p class="loading">Загружаем заявки…</p></div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/format.js"></script>
+  <script src="js/manager.js"></script>
+</body>
+</html>

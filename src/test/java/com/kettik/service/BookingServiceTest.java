@@ -160,4 +160,23 @@ class BookingServiceTest {
         assertThat(date.getAvailableSeats()).isEqualTo(8);
         verify(tripDateRepository, never()).findByIdForUpdate(any());
     }
+
+    @Test
+    void findMine_returnsOnlyBookingsWithSamePhone() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        Booking mine = new Booking(date, "Алия", "+996 555 123 456", 1, 1100);
+        Booking other = new Booking(date, "Бакыт", "+996 700 000 000", 1, 1100);
+        when(bookingRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(mine, other));
+
+        List<BookingResponse> result = bookingService.findMine(List.of(1L, 2L), "996555123456");
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).customerName()).isEqualTo("Алия");
+    }
+
+    @Test
+    void findMine_emptyPhone_returnsNothing() {
+        assertThat(bookingService.findMine(List.of(1L), " ")).isEmpty();
+        verify(bookingRepository, never()).findAllById(any());
+    }
 }
