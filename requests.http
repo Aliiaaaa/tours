@@ -34,6 +34,20 @@ Content-Type: application/json
   "people": 0
 }
 
+### ВНИМАНИЕ: после подключения Spring Security
+### - все POST/PATCH требуют CSRF-токен (заголовок X-XSRF-TOKEN = значение cookie XSRF-TOKEN);
+### - адреса /api/manager/... требуют входа (POST /api/auth/login).
+### Удобнее всего проверять это через сайт; ниже — примеры запросов.
+
+### Вход менеджера
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "manager",
+  "password": "manager123"
+}
+
 ### Менеджер: все заявки
 GET http://localhost:8080/api/manager/bookings
 

@@ -1,10 +1,10 @@
-// Кабинет менеджера: сводка по статусам (воронка продаж), фильтр, смена статуса и заметки.
+// Кабинет менеджера: вход, сводка по статусам (воронка продаж), фильтр, смена статуса и заметки.
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { STATUS_LABEL, formatDateTime, formatDay, formatSom, onlyDigits } from '../lib/format';
-import type { Booking, BookingStatus } from '../types';
+import type { Booking, BookingStatus, CurrentUser } from '../types';
 import { ErrorBox, Loading } from '../components/States';
 
 const STATUSES: BookingStatus[] = ['NEW', 'CONFIRMED', 'PAID', 'CANCELLED'];
@@ -14,7 +14,103 @@ interface Toast {
   error?: boolean;
 }
 
+/**
+ * Страница менеджера: сначала узнаём, вошёл ли он (GET /api/auth/me).
+ * Не вошёл — показываем форму входа, вошёл — заявки.
+ */
 export function ManagerPage() {
+  // undefined — ещё проверяем, null — не вошёл
+  const [user, setUser] = useState<CurrentUser | null | undefined>(undefined);
+
+  useEffect(() => {
+    api.me().then(setUser).catch(() => setUser(null));
+  }, []);
+
+  async function logout() {
+    try {
+      await api.logout();
+    } finally {
+      setUser(null);
+    }
+  }
+
+  return (
+    <>
+      <ManagerHeader user={user ?? null} onLogout={logout} />
+      {user === undefined && <Loading text="Проверяем вход…" />}
+      {user === null && <LoginForm onLogin={setUser} />}
+      {user && <ManagerDashboard onUnauthorized={() => setUser(null)} />}
+    </>
+  );
+}
+
+function ManagerHeader({ user, onLogout }: { user: CurrentUser | null; onLogout: () => void }) {
+  return (
+    <header className="header">
+      <div className="header-pill">
+        <Link to="/" className="logo">Kettik</Link>
+        <nav className="nav" aria-label="Меню менеджера">
+          <Link to="/manager" aria-current="page">Заявки</Link>
+          <Link to="/">Сайт для клиентов</Link>
+        </nav>
+        {user && (
+          <div className="header-actions">
+            <span className="muted small">{user.username}</span>
+            <button type="button" className="btn btn-outline" onClick={onLogout}>Выйти</button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function LoginForm({ onLogin }: { onLogin: (user: CurrentUser) => void }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!username.trim() || !password) {
+      setError('Введите логин и пароль');
+      return;
+    }
+    setSending(true);
+    setError('');
+    try {
+      onLogin(await api.login(username.trim(), password));
+    } catch (e) {
+      setError((e as Error).message);
+      setPassword('');
+      setSending(false);
+    }
+  }
+
+  return (
+    <main className="page slim">
+      <div className="login-card">
+        <h1 className="h-page">Вход для менеджера</h1>
+        <p className="sublead">Заявки клиентов доступны только сотрудникам Kettik.</p>
+        <form className="form" onSubmit={submit} noValidate>
+          <div className="field">
+            <label htmlFor="login-username" className="label">Логин</label>
+            <input id="login-username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="login-password" className="label">Пароль</label>
+            <input id="login-password" type="password" autoComplete="current-password" value={password}
+              onChange={(e) => setPassword(e.target.value)} />
+          </div>
+          {error && <p className="alert" role="alert">{error}</p>}
+          <button type="submit" className="btn btn-block" disabled={sending}>{sending ? 'Входим…' : 'Войти'}</button>
+        </form>
+      </div>
+    </main>
+  );
+}
+
+function ManagerDashboard({ onUnauthorized }: { onUnauthorized: () => void }) {
   const { data, error, loading, reload } = useAsync(() => api.getBookings(), []);
   const [filter, setFilter] = useState<BookingStatus | ''>('');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -26,6 +122,16 @@ export function ManagerPage() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // Сессия истекла (или менеджер вышел в другой вкладке) — возвращаем на форму входа
+  useEffect(() => {
+    if (error instanceof ApiError && error.status === 401) onUnauthorized();
+  }, [error, onUnauthorized]);
+
+  function handleError(e: Error) {
+    if (e instanceof ApiError && e.status === 401) onUnauthorized();
+    else setToast({ text: e.message, error: true });
+  }
+
   const all = data ?? [];
   const rows = filter ? all.filter((b) => b.status === filter) : all;
   const count = (s: BookingStatus) => all.filter((b) => b.status === s).length;
@@ -33,21 +139,11 @@ export function ManagerPage() {
 
   return (
     <>
-      <header className="header">
-        <div className="header-pill">
-          <Link to="/" className="logo">Kettik</Link>
-          <nav className="nav" aria-label="Меню менеджера">
-            <Link to="/manager" aria-current="page">Заявки</Link>
-            <Link to="/">Сайт для клиентов</Link>
-          </nav>
-          <div className="header-actions">
-            <button type="button" className="btn btn-outline" onClick={reload}>Обновить</button>
-          </div>
-        </div>
-      </header>
-
       <main className="page">
-        <h1 className="h-page">Заявки</h1>
+        <div className="between" style={{ flexWrap: 'wrap' }}>
+          <h1 className="h-page">Заявки</h1>
+          <button type="button" className="btn btn-outline btn-small" onClick={reload}>Обновить</button>
+        </div>
         <p className="sublead" style={{ marginBottom: 0 }}>Брони с сайта. Меняйте статус по мере работы с клиентом.</p>
 
         <div className="stats">
@@ -66,7 +162,7 @@ export function ManagerPage() {
           </div>
         </div>
 
-        {error && <div style={{ marginTop: 20 }}><ErrorBox error={error} /></div>}
+        {error && !(error instanceof ApiError && error.status === 401) && <div style={{ marginTop: 20 }}><ErrorBox error={error} /></div>}
         {!error && loading && !data && <Loading text="Загружаем заявки…" />}
         {!error && data && rows.length === 0 && <div className="empty" style={{ marginTop: 20 }}><p>Заявок пока нет.</p></div>}
         {!error && rows.length > 0 && (
@@ -91,7 +187,7 @@ export function ManagerPage() {
                       setToast({ text: `Заявка #${b.id} обновлена` });
                       reload();
                     }}
-                    onError={(text) => setToast({ text, error: true })}
+                    onError={handleError}
                   />
                 ))}
               </tbody>
@@ -120,7 +216,7 @@ interface RowProps {
   onEdit: () => void;
   onCancelEdit: () => void;
   onSaved: () => void;
-  onError: (text: string) => void;
+  onError: (e: Error) => void;
 }
 
 function BookingRow({ booking: b, editing, onEdit, onCancelEdit, onSaved, onError }: RowProps) {
@@ -156,7 +252,7 @@ function BookingRow({ booking: b, editing, onEdit, onCancelEdit, onSaved, onErro
 }
 
 function EditForm({ booking, onCancel, onSaved, onError }: {
-  booking: Booking; onCancel: () => void; onSaved: () => void; onError: (text: string) => void;
+  booking: Booking; onCancel: () => void; onSaved: () => void; onError: (e: Error) => void;
 }) {
   const [status, setStatus] = useState<BookingStatus>(booking.status);
   const [note, setNote] = useState(booking.managerNote ?? '');
@@ -175,7 +271,7 @@ function EditForm({ booking, onCancel, onSaved, onError }: {
       await api.updateBooking(booking.id, status, note);
       onSaved();
     } catch (e) {
-      onError((e as Error).message);
+      onError(e as Error);
       setSaving(false);
     }
   }

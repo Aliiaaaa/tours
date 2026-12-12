@@ -2,6 +2,7 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 import { CabinetNav, UserBlock } from './CabinetNav';
+import { AssistantWidget } from './AssistantWidget';
 import { useEffect } from 'react';
 
 const CABINET_PATHS = ['/history', '/favorites', '/profile'];
@@ -44,6 +45,7 @@ export function Layout() {
           <span>Instagram @kettik.kg · WhatsApp [номер] · Бишкек</span>
         </div>
       </footer>
+      <AssistantWidget />
     </>
   );
 }

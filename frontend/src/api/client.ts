@@ -1,6 +1,6 @@
 // Всё общение с бэкендом в одном месте.
 // Если сервер вернул ошибку, бросаем ApiError с понятным сообщением из ErrorResponse.
-import type { Booking, BookingStatus, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
+import type { AssistantResponse, Booking, CurrentUser, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -13,18 +13,43 @@ export class ApiError extends Error {
   }
 }
 
+/** CSRF-токен, который сервер кладёт в cookie XSRF-TOKEN (защита от поддельных запросов с чужих сайтов) */
+function readCsrfToken(): string | null {
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/** Если cookie с токеном ещё нет (самый первый запрос) — получаем её любым GET-запросом */
+async function ensureCsrfToken(): Promise<string | null> {
+  let token = readCsrfToken();
+  if (!token) {
+    await fetch('/api/auth/me').catch(() => undefined);
+    token = readCsrfToken();
+  }
+  return token;
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  // Все запросы, которые что-то меняют, Spring Security пропускает только с CSRF-токеном
+  if (method !== 'GET') {
+    const token = await ensureCsrfToken();
+    if (token) headers['X-XSRF-TOKEN'] = token;
+  }
+
   let response: Response;
   try {
     response = await fetch(url, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers,
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch {
     throw new ApiError('Нет связи с сервером. Проверьте, что бэкенд запущен.', 0);
   }
 
+  if (response.status === 204) return undefined as T; // «успешно, без содержимого» — например, выход
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
 
@@ -56,7 +81,23 @@ export const api = {
     return request<Booking[]>('GET', '/api/bookings/my?ids=' + ids.join(',') + '&phone=' + encodeURIComponent(phone));
   },
 
-  // Кабинет менеджера
+  /** ИИ-помощник: отправляем переписку, получаем ответ и подобранные туры */
+  askAssistant(messages: ChatMessage[]) {
+    return request<AssistantResponse>('POST', '/api/assistant', { messages });
+  },
+
+  // Вход менеджера
+  me() {
+    return request<CurrentUser>('GET', '/api/auth/me');
+  },
+  login(username: string, password: string) {
+    return request<CurrentUser>('POST', '/api/auth/login', { username, password });
+  },
+  logout() {
+    return request<void>('POST', '/api/auth/logout');
+  },
+
+  // Кабинет менеджера (нужен вход)
   getBookings(status?: BookingStatus) {
     return request<Booking[]>('GET', '/api/manager/bookings' + (status ? '?status=' + status : ''));
   },

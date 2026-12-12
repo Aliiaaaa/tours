@@ -27,6 +27,15 @@ public interface TripDateRepository extends JpaRepository<TripDate, Long> {
             """)
     List<TripDate> findScheduleForDay(@Param("date") LocalDate date);
 
+    /** Все выезды в промежутке дат вместе с турами — для каталога ИИ-помощника. */
+    @Query("""
+            select d from TripDate d
+            join fetch d.tour t
+            where d.departureDate between :from and :to
+            order by d.departureDate
+            """)
+    List<TripDate> findUpcomingWithTours(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
     /**
      * Берём дату выезда с блокировкой строки в базе.
      * Если два человека одновременно бронируют последнее место,

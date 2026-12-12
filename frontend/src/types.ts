@@ -77,3 +77,22 @@ export interface CreateBookingRequest {
   phone: string;
   people: number;
 }
+
+/** Сообщение в чате с ИИ-помощником */
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/** AssistantResponse — ответ помощника */
+export interface AssistantResponse {
+  reply: string;
+  tours: TourSummary[];
+  aiPowered: boolean;
+}
+
+/** CurrentUserResponse — вошедший менеджер */
+export interface CurrentUser {
+  username: string;
+  roles: string[];
+}
