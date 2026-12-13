@@ -5,6 +5,7 @@ import com.kettik.dto.CreateBookingRequest;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.Booking;
 import com.kettik.entity.BookingStatus;
+import com.kettik.entity.CancelReason;
 import com.kettik.entity.Country;
 import com.kettik.entity.Organizer;
 import com.kettik.entity.Tour;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -58,6 +60,18 @@ class BookingServiceTest {
         Organizer kettik = new Organizer("Kettik", "+996 555 000 000", "@kettik.kg");
         tour = new Tour(kettik, "Ала-Арча", Country.KG, TourKind.ONE_DAY, 1, 1100, null,
                 "Чуйская область", "Описание", List.of("Трансфер"));
+        ReflectionTestUtils.setField(tour, "id", 1L);
+    }
+
+    /** Выезд с бронью, который турфирма отменила из-за погоды. */
+    private Booking bookingOnCancelledTrip(BookingStatus statusBefore) {
+        TripDate cancelled = new TripDate(tour, TODAY.plusDays(2), 18);
+        cancelled.reserveSeats(2);
+        Booking booking = new Booking(cancelled, "Алия", "+996 555 123 456", 2, 1100);
+        booking.setStatus(statusBefore);
+        cancelled.cancel(CancelReason.WEATHER, "Снегопад");
+        booking.markTripCancelled();
+        return booking;
     }
 
     @Test
@@ -178,5 +192,88 @@ class BookingServiceTest {
     void findMine_emptyPhone_returnsNothing() {
         assertThat(bookingService.findMine(List.of(1L), " ")).isEmpty();
         verify(bookingRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void create_onCancelledTrip_throws() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        date.cancel(CancelReason.WEATHER, null);
+        when(tripDateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(date));
+
+        assertThatThrownBy(() -> bookingService.create(
+                new CreateBookingRequest(1L, "Алия", "+996 555 123 456", 1)))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("отменён");
+    }
+
+    @Test
+    void update_bookingOnCancelledTrip_throws() {
+        Booking booking = bookingOnCancelledTrip(BookingStatus.PAID);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.update(7L, new UpdateBookingRequest(BookingStatus.CONFIRMED, null)))
+                .isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void transfer_movesBookingAndKeepsPaidStatus() {
+        Booking booking = bookingOnCancelledTrip(BookingStatus.PAID);
+        TripDate newDate = new TripDate(tour, TODAY.plusDays(9), 18);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+        when(tripDateRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(newDate));
+
+        BookingResponse response = bookingService.transfer(7L, 2L);
+
+        assertThat(response.status()).isEqualTo(BookingStatus.PAID);
+        assertThat(response.departureDate()).isEqualTo(TODAY.plusDays(9));
+        assertThat(response.managerNote()).contains("Перенесено с");
+        assertThat(newDate.getBookedSeats()).isEqualTo(2);
+    }
+
+    @Test
+    void transfer_toAnotherTour_throws() {
+        Booking booking = bookingOnCancelledTrip(BookingStatus.NEW);
+        Tour other = new Tour(new Organizer("Kettik", null, null), "Каньоны", Country.KG, TourKind.ONE_DAY, 1, 2200, null,
+                null, null, List.of());
+        ReflectionTestUtils.setField(other, "id", 2L);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+        when(tripDateRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(new TripDate(other, TODAY.plusDays(9), 18)));
+
+        assertThatThrownBy(() -> bookingService.transfer(7L, 3L))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("этого же тура");
+    }
+
+    @Test
+    void transfer_notEnoughSeats_throws() {
+        Booking booking = bookingOnCancelledTrip(BookingStatus.NEW);
+        TripDate almostFull = new TripDate(tour, TODAY.plusDays(9), 1);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+        when(tripDateRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(almostFull));
+
+        assertThatThrownBy(() -> bookingService.transfer(7L, 2L))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("осталось мест: 1");
+    }
+
+    @Test
+    void transfer_activeBooking_throws() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        Booking booking = new Booking(date, "Алия", "+996 555 123 456", 1, 1100);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.transfer(7L, 2L)).isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void refund_paidBooking_closesWithFullAmount() {
+        Booking booking = bookingOnCancelledTrip(BookingStatus.PAID);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = bookingService.refund(7L);
+
+        assertThat(response.status()).isEqualTo(BookingStatus.REFUNDED);
+        assertThat(response.paidBeforeTripCancel()).isTrue();
+        assertThat(response.managerNote()).contains("Возврат 100%: 2200 сом");
     }
 }

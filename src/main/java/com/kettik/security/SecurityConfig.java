@@ -28,7 +28,8 @@ import java.io.IOException;
 /**
  * Настройки безопасности.
  *
- *  - /api/manager/** — только для вошедшего менеджера (роль MANAGER);
+ *  - /api/admin/** — только для администратора (роль ADMIN): туры, даты, фото;
+ *  - /api/manager/** — для менеджера (роль MANAGER): заявки и выезды. У админа есть обе роли;
  *  - всё остальное (каталог, бронь, помощник, страницы сайта) — открыто для всех;
  *  - вход через POST /api/auth/login, выход — POST /api/auth/logout, вход хранится в сессии;
  *  - CSRF-защита включена для всех изменяющих запросов (POST, PATCH, DELETE);
@@ -40,11 +41,13 @@ public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
     private static final String DEV_PASSWORD = "manager123";
+    private static final String DEV_ADMIN_PASSWORD = "admin123";
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/manager/**").hasRole("MANAGER")
                         .anyRequest().permitAll())
                 .csrf(csrf -> csrf
@@ -70,18 +73,34 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    /** Менеджер из настроек (одна учётная запись). Позже можно перенести пользователей в базу. */
+    /**
+     * Две учётные записи из настроек: менеджер (заявки и выезды) и админ (ещё и туры).
+     * Позже пользователей можно перенести в базу.
+     */
     @Bean
     public UserDetailsService userDetailsService(@Value("${kettik.manager.username:manager}") String username,
                                                  @Value("${kettik.manager.password:" + DEV_PASSWORD + "}") String password,
+                                                 @Value("${kettik.admin.username:admin}") String adminUsername,
+                                                 @Value("${kettik.admin.password:" + DEV_ADMIN_PASSWORD + "}") String adminPassword,
                                                  PasswordEncoder passwordEncoder) {
         if (DEV_PASSWORD.equals(password)) {
             log.warn("Пароль менеджера по умолчанию! Задайте свой в переменной окружения KETTIK_MANAGER_PASSWORD");
         }
-        return new InMemoryUserDetailsManager(User.withUsername(username)
-                .password(passwordEncoder.encode(password))
-                .roles("MANAGER")
-                .build());
+        if (DEV_ADMIN_PASSWORD.equals(adminPassword)) {
+            log.warn("Пароль администратора по умолчанию! Задайте свой в переменной окружения KETTIK_ADMIN_PASSWORD");
+        }
+        if (username.equalsIgnoreCase(adminUsername)) {
+            throw new IllegalStateException("Логины менеджера и администратора должны различаться");
+        }
+        return new InMemoryUserDetailsManager(
+                User.withUsername(username)
+                        .password(passwordEncoder.encode(password))
+                        .roles("MANAGER")
+                        .build(),
+                User.withUsername(adminUsername)
+                        .password(passwordEncoder.encode(adminPassword))
+                        .roles("ADMIN", "MANAGER")
+                        .build());
     }
 
     /** Проверяет логин и пароль — используется в AuthController. */

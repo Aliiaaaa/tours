@@ -1,21 +1,16 @@
 package com.kettik.service;
 
-import com.kettik.dto.CreateTourRequest;
-import com.kettik.dto.CreateTripDateRequest;
 import com.kettik.dto.ScheduleItemResponse;
 import com.kettik.dto.TourDetailsResponse;
 import com.kettik.dto.TourSummaryResponse;
-import com.kettik.dto.TripDateResponse;
 import com.kettik.entity.Country;
-import com.kettik.entity.Organizer;
 import com.kettik.entity.Tour;
 import com.kettik.entity.TourKind;
 import com.kettik.entity.TripDate;
+import com.kettik.entity.TripStatus;
 import com.kettik.exception.NotFoundException;
-import com.kettik.repository.OrganizerRepository;
 import com.kettik.repository.TourRepository;
 import com.kettik.repository.TripDateRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,40 +19,39 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-/** Всё про туры и даты: каталог, страница тура, расписание, добавление туров. */
+/** Туры для клиентов: каталог, страница тура, расписание. Только опубликованные. Управление — в AdminTourService. */
 @Service
 @Transactional(readOnly = true)
 public class TourService {
 
     private final TourRepository tourRepository;
     private final TripDateRepository tripDateRepository;
-    private final OrganizerRepository organizerRepository;
     private final Clock clock;
-    private final String defaultOrganizerName;
 
-    public TourService(TourRepository tourRepository,
-                       TripDateRepository tripDateRepository,
-                       OrganizerRepository organizerRepository,
-                       Clock clock,
-                       @Value("${kettik.default-organizer:Kettik}") String defaultOrganizerName) {
+    public TourService(TourRepository tourRepository, TripDateRepository tripDateRepository, Clock clock) {
         this.tourRepository = tourRepository;
         this.tripDateRepository = tripDateRepository;
-        this.organizerRepository = organizerRepository;
         this.clock = clock;
-        this.defaultOrganizerName = defaultOrganizerName;
     }
 
     /** Каталог туров с фильтрами. У каждого тура показываем ближайшую дату со свободными местами. */
     public List<TourSummaryResponse> search(Country country, TourKind kind) {
         LocalDate today = LocalDate.now(clock);
-        return tourRepository.search(country, kind).stream()
+        return tourRepository.search(country, kind, today).stream()
                 .map(tour -> DtoMapper.toSummary(tour, nextAvailableDate(tour, today)))
                 .toList();
     }
 
     public TourDetailsResponse getDetails(Long tourId) {
         Tour tour = findTour(tourId);
+        if (!tour.isPublished()) {
+            throw new NotFoundException("Тур с id " + tourId + " не найден"); // черновик клиентам не показываем
+        }
         List<TripDate> dates = upcomingDates(tourId);
+        if (!isVisible(tour, dates)) {
+            // Выезды закончились — тур скрыт, пока админ не добавит новые даты. Брони и история клиентов остаются.
+            throw new NotFoundException("Этот тур сейчас недоступен: ближайших выездов нет");
+        }
         return DtoMapper.toDetails(tour, dates);
     }
 
@@ -68,37 +62,9 @@ public class TourService {
                 .toList();
     }
 
-    @Transactional
-    public TourDetailsResponse createTour(CreateTourRequest request) {
-        if (request.price() != null && request.oldPrice() != null && request.oldPrice() <= request.price()) {
-            throw new IllegalArgumentException("Старая цена должна быть больше текущей");
-        }
-        Organizer organizer = organizerRepository.findByName(defaultOrganizerName)
-                .orElseThrow(() -> new NotFoundException("Организатор " + defaultOrganizerName + " не найден"));
-
-        Tour tour = new Tour(
-                organizer,
-                request.name().trim(),
-                request.country(),
-                request.kind(),
-                request.durationDays(),
-                request.price(),
-                request.oldPrice(),
-                request.place(),
-                request.description(),
-                request.included());
-        Tour saved = tourRepository.save(tour);
-        return DtoMapper.toDetails(saved, List.of());
-    }
-
-    @Transactional
-    public TripDateResponse addTripDate(Long tourId, CreateTripDateRequest request) {
-        Tour tour = findTour(tourId);
-        if (tripDateRepository.existsByTourIdAndDepartureDate(tourId, request.departureDate())) {
-            throw new IllegalArgumentException("У этого тура уже есть выезд на " + request.departureDate());
-        }
-        TripDate saved = tripDateRepository.save(new TripDate(tour, request.departureDate(), request.capacity()));
-        return DtoMapper.toResponse(saved);
+    /** То же правило, что в TourRepository.search: «по запросу» видно всегда, остальным нужен будущий выезд. */
+    static boolean isVisible(Tour tour, List<TripDate> upcomingDates) {
+        return !tour.hasPrice() || upcomingDates.stream().anyMatch(d -> d.getStatus() != TripStatus.CANCELLED);
     }
 
     private Tour findTour(Long tourId) {

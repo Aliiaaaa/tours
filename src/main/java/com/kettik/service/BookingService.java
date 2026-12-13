@@ -16,8 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Главная бизнес-логика проекта: бронь мест.
@@ -26,11 +28,16 @@ import java.util.List;
  *  2. нельзя забронировать тур с ценой «по запросу» (только через менеджера);
  *  3. нельзя забронировать больше мест, чем осталось;
  *  4. при отмене брони места возвращаются в продажу;
- *  5. отменённую бронь нельзя «оживить» — нужно создать новую.
+ *  5. отменённую бронь нельзя «оживить» — нужно создать новую;
+ *  6. на отменённый выезд забронировать нельзя;
+ *  7. если турфирма отменила выезд — бронь можно только перенести на другую дату того же тура
+ *     или оформить возврат 100%.
  */
 @Service
 @Transactional(readOnly = true)
 public class BookingService {
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     private final BookingRepository bookingRepository;
     private final TripDateRepository tripDateRepository;
@@ -51,6 +58,12 @@ public class BookingService {
                 .orElseThrow(() -> new NotFoundException("Дата выезда не найдена"));
         Tour tour = tripDate.getTour();
 
+        if (!tour.isPublished()) {
+            throw new BookingException("Этот тур снят с продажи");
+        }
+        if (tripDate.isCancelled()) {
+            throw new BookingException("Этот выезд отменён — выберите другую дату");
+        }
         if (tripDate.getDepartureDate().isBefore(LocalDate.now(clock))) {
             throw new BookingException("Эта дата уже прошла");
         }
@@ -112,6 +125,12 @@ public class BookingService {
         Booking booking = findBooking(bookingId);
         BookingStatus newStatus = request.status();
 
+        if (booking.getStatus() == BookingStatus.TRIP_CANCELLED || booking.getStatus() == BookingStatus.REFUNDED) {
+            throw new BookingException("Выезд по этой брони отменён — используйте перенос или возврат");
+        }
+        if (newStatus == BookingStatus.TRIP_CANCELLED || newStatus == BookingStatus.REFUNDED) {
+            throw new IllegalArgumentException("Этот статус ставится только через отмену выезда");
+        }
         if (booking.isCancelled() && newStatus != BookingStatus.CANCELLED) {
             throw new BookingException("Отменённую бронь нельзя восстановить — создайте новую");
         }
@@ -130,6 +149,59 @@ public class BookingService {
 
     private static String onlyDigits(String value) {
         return value == null ? "" : value.replaceAll("\\D", "");
+    }
+
+    /**
+     * Перенос брони с отменённого выезда на другую дату того же тура.
+     * Места на новой дате занимаются, прежний статус брони возвращается (оплаченная остаётся оплаченной).
+     */
+    @Transactional
+    public BookingResponse transfer(Long bookingId, Long newTripDateId) {
+        Booking booking = findBooking(bookingId);
+        if (booking.getStatus() != BookingStatus.TRIP_CANCELLED) {
+            throw new BookingException("Перенести можно только бронь с отменённого выезда");
+        }
+        TripDate oldDate = booking.getTripDate();
+        TripDate newDate = tripDateRepository.findByIdForUpdate(newTripDateId)
+                .orElseThrow(() -> new NotFoundException("Дата выезда не найдена"));
+
+        if (!Objects.equals(newDate.getTour().getId(), oldDate.getTour().getId())) {
+            throw new BookingException("Перенести можно только на другую дату этого же тура");
+        }
+        if (newDate.isCancelled()) {
+            throw new BookingException("Этот выезд тоже отменён — выберите другую дату");
+        }
+        if (newDate.getDepartureDate().isBefore(LocalDate.now(clock))) {
+            throw new BookingException("Эта дата уже прошла");
+        }
+        if (booking.getPeople() > newDate.getAvailableSeats()) {
+            throw new BookingException("На эту дату осталось мест: " + newDate.getAvailableSeats());
+        }
+
+        newDate.reserveSeats(booking.getPeople());
+        booking.transferTo(newDate);
+        booking.setManagerNote(appendNote(booking.getManagerNote(),
+                "Перенесено с " + oldDate.getDepartureDate().format(DAY) + " (выезд отменён)"));
+        return DtoMapper.toResponse(booking);
+    }
+
+    /** Возврат 100% после отмены выезда турфирмой. */
+    @Transactional
+    public BookingResponse refund(Long bookingId) {
+        Booking booking = findBooking(bookingId);
+        if (booking.getStatus() != BookingStatus.TRIP_CANCELLED) {
+            throw new BookingException("Возврат оформляется только по брони с отменённого выезда");
+        }
+        booking.markRefunded();
+        String note = booking.wasPaidBeforeTripCancel()
+                ? "Возврат 100%: " + booking.getTotalPrice() + " сом"
+                : "Бронь закрыта, оплаты не было";
+        booking.setManagerNote(appendNote(booking.getManagerNote(), note));
+        return DtoMapper.toResponse(booking);
+    }
+
+    private static String appendNote(String current, String addition) {
+        return current == null || current.isBlank() ? addition : current + ". " + addition;
     }
 
     private Booking findBooking(Long bookingId) {

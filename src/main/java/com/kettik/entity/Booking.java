@@ -46,8 +46,16 @@ public class Booking {
     private int totalPrice;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 20)
     private BookingStatus status;
+
+    /**
+     * Статус брони до отмены выезда турфирмой. Нужен, чтобы при переносе вернуть его
+     * (оплаченная бронь остаётся оплаченной) и чтобы знать, есть ли что возвращать.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private BookingStatus statusBeforeTripCancel;
 
     /** Заметка менеджера: «перезвонить вечером», «оплатит наличными» и т.п. */
     @Column(length = 1000)
@@ -75,6 +83,34 @@ public class Booking {
         return status == BookingStatus.CANCELLED;
     }
 
+    /** Бронь «живая»: клиент едет (не отказался, выезд не отменён, деньги не возвращены). */
+    public boolean isActive() {
+        return status == BookingStatus.NEW || status == BookingStatus.CONFIRMED || status == BookingStatus.PAID;
+    }
+
+    /** Турфирма отменила выезд: запоминаем прежний статус. */
+    public void markTripCancelled() {
+        this.statusBeforeTripCancel = this.status;
+        this.status = BookingStatus.TRIP_CANCELLED;
+    }
+
+    /** Перенос на другую дату: прежний статус возвращается (оплаченная остаётся оплаченной). */
+    public void transferTo(TripDate newTripDate) {
+        this.tripDate = newTripDate;
+        this.status = statusBeforeTripCancel != null ? statusBeforeTripCancel : BookingStatus.CONFIRMED;
+        this.statusBeforeTripCancel = null;
+    }
+
+    /** После отмены выезда клиент выбрал возврат — бронь закрыта. */
+    public void markRefunded() {
+        this.status = BookingStatus.REFUNDED;
+    }
+
+    /** Была ли бронь оплачена до отмены выезда — тогда нужен возврат денег. */
+    public boolean wasPaidBeforeTripCancel() {
+        return statusBeforeTripCancel == BookingStatus.PAID;
+    }
+
     public Long getId() { return id; }
     public TripDate getTripDate() { return tripDate; }
     public String getCustomerName() { return customerName; }
@@ -85,6 +121,7 @@ public class Booking {
     public BookingStatus getStatus() { return status; }
     public String getManagerNote() { return managerNote; }
     public Instant getCreatedAt() { return createdAt; }
+    public BookingStatus getStatusBeforeTripCancel() { return statusBeforeTripCancel; }
 
     public void setStatus(BookingStatus status) { this.status = status; }
     public void setManagerNote(String managerNote) { this.managerNote = managerNote; }

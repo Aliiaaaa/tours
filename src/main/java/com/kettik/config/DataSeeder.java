@@ -104,10 +104,19 @@ public class DataSeeder implements CommandLineRunner {
         log.info("Готово: туров в базе — {}", tourRepository.count());
     }
 
+    /**
+     * Условия выезда как в турфирме: туры в Узбекистан и Казахстан — с фиксированными датами,
+     * едут при любом наборе; туры по Кыргызстану — «под набор» с минимумом группы.
+     */
     private Tour tour(Organizer organizer, String name, Country country, TourKind kind, int days,
                       Integer price, Integer oldPrice, String place, String description, List<String> included) {
-        return tourRepository.save(
-                new Tour(organizer, name, country, kind, days, price, oldPrice, place, description, included));
+        Tour tour = new Tour(organizer, name, country, kind, days, price, oldPrice, place, description, included);
+        if (country == Country.KG) {
+            tour.setDepartureRules(false, kind == TourKind.ONE_DAY ? 8 : 6);
+        } else {
+            tour.setDepartureRules(true, 1);
+        }
+        return tourRepository.save(tour);
     }
 
     /** Даты на ближайшие 3 недели по выбранным дням недели. */

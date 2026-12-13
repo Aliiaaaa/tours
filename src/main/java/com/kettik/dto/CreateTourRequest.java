@@ -2,6 +2,7 @@ package com.kettik.dto;
 
 import com.kettik.entity.Country;
 import com.kettik.entity.TourKind;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -10,7 +11,11 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-/** Менеджер добавляет новый тур. price = null означает «цена по запросу». */
+/**
+ * Менеджер добавляет новый тур. price = null означает «цена по запросу».
+ * guaranteedDeparture = true — едет при любом наборе (например, Узбекистан с фиксированными датами);
+ * иначе тур «под набор», и выезд подтверждается, когда наберётся minGroupSize человек.
+ */
 public record CreateTourRequest(
         @NotBlank(message = "Укажите название тура")
         @Size(max = 150)
@@ -37,6 +42,12 @@ public record CreateTourRequest(
         @Size(max = 2000)
         String description,
 
-        List<String> included
+        List<String> included,
+
+        Boolean guaranteedDeparture,
+
+        @Min(value = 1, message = "Минимум группы — хотя бы 1 человек")
+        @Max(value = 100, message = "Минимум группы — не больше 100")
+        Integer minGroupSize
 ) {
 }

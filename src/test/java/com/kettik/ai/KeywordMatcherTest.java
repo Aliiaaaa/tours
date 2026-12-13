@@ -14,7 +14,7 @@ class KeywordMatcherTest {
 
     private static TourSummaryResponse tour(long id, String name, Country country, TourKind kind, Integer price, Integer seats) {
         return new TourSummaryResponse(id, name, country, kind, 1, price, null, null, "Kettik",
-                seats == null ? null : LocalDate.of(2027, 3, 6), seats);
+                seats == null ? null : LocalDate.of(2027, 3, 6), seats, null);
     }
 
     private final List<TourSummaryResponse> tours = List.of(

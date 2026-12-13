@@ -5,7 +5,7 @@ import com.kettik.entity.TourKind;
 
 import java.time.LocalDate;
 
-/** Карточка тура в списке на главной странице. */
+/** Карточка тура в списке на главной странице. coverPhoto — адрес обложки или null. */
 public record TourSummaryResponse(
         Long id,
         String name,
@@ -17,6 +17,7 @@ public record TourSummaryResponse(
         Integer discountPercent,
         String organizerName,
         LocalDate nextDeparture,
-        Integer nextAvailableSeats
+        Integer nextAvailableSeats,
+        String coverPhoto
 ) {
 }

@@ -1,14 +1,14 @@
 package com.kettik.controller;
 
 import com.kettik.dto.BookingResponse;
-import com.kettik.dto.CreateTourRequest;
-import com.kettik.dto.CreateTripDateRequest;
-import com.kettik.dto.TourDetailsResponse;
-import com.kettik.dto.TripDateResponse;
+import com.kettik.dto.CancelTripRequest;
+import com.kettik.dto.CancelTripResponse;
+import com.kettik.dto.ManagerTripResponse;
+import com.kettik.dto.TransferBookingRequest;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.BookingStatus;
 import com.kettik.service.BookingService;
-import com.kettik.service.TourService;
+import com.kettik.service.TripService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,11 +32,11 @@ import java.util.List;
 public class ManagerController {
 
     private final BookingService bookingService;
-    private final TourService tourService;
+    private final TripService tripService;
 
-    public ManagerController(BookingService bookingService, TourService tourService) {
+    public ManagerController(BookingService bookingService, TripService tripService) {
         this.bookingService = bookingService;
-        this.tourService = tourService;
+        this.tripService = tripService;
     }
 
     /** GET /api/manager/bookings?status=NEW — список заявок (фильтр необязателен). */
@@ -57,18 +57,35 @@ public class ManagerController {
         return bookingService.update(id, request);
     }
 
-    /** POST /api/manager/tours — добавить тур. */
-    @PostMapping("/tours")
-    @ResponseStatus(HttpStatus.CREATED)
-    public TourDetailsResponse createTour(@Valid @RequestBody CreateTourRequest request) {
-        return tourService.createTour(request);
+    /** POST /api/manager/bookings/7/transfer — перенести бронь с отменённого выезда на другую дату. */
+    @PostMapping("/bookings/{id}/transfer")
+    public BookingResponse transferBooking(@PathVariable Long id, @Valid @RequestBody TransferBookingRequest request) {
+        return bookingService.transfer(id, request.tripDateId());
     }
 
-    /** POST /api/manager/tours/5/dates — добавить дату выезда к туру. */
-    @PostMapping("/tours/{tourId}/dates")
-    @ResponseStatus(HttpStatus.CREATED)
-    public TripDateResponse addTripDate(@PathVariable Long tourId,
-                                        @Valid @RequestBody CreateTripDateRequest request) {
-        return tourService.addTripDate(tourId, request);
+    /** POST /api/manager/bookings/7/refund — возврат 100% по брони с отменённого выезда. */
+    @PostMapping("/bookings/{id}/refund")
+    public BookingResponse refundBooking(@PathVariable Long id) {
+        return bookingService.refund(id);
+    }
+
+    // ---------- Выезды ----------
+
+    /** GET /api/manager/trips?days=30 — выезды на ближайшие дни, с отметкой «требует решения». */
+    @GetMapping("/trips")
+    public List<ManagerTripResponse> getTrips(@RequestParam(defaultValue = "30") int days) {
+        return tripService.upcoming(Math.max(1, Math.min(days, 120)));
+    }
+
+    /** POST /api/manager/trips/5/confirm — подтвердить выезд («едем»). */
+    @PostMapping("/trips/{id}/confirm")
+    public ManagerTripResponse confirmTrip(@PathVariable Long id) {
+        return tripService.confirm(id);
+    }
+
+    /** POST /api/manager/trips/5/cancel — отменить выезд; в ответе — брони, клиентов которых нужно оповестить. */
+    @PostMapping("/trips/{id}/cancel")
+    public CancelTripResponse cancelTrip(@PathVariable Long id, @Valid @RequestBody CancelTripRequest request) {
+        return tripService.cancel(id, request);
     }
 }

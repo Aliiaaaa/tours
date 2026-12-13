@@ -16,6 +16,8 @@ public interface TripDateRepository extends JpaRepository<TripDate, Long> {
     /** Все будущие даты одного тура, по порядку. */
     List<TripDate> findByTourIdAndDepartureDateGreaterThanEqualOrderByDepartureDateAsc(Long tourId, LocalDate from);
 
+    List<TripDate> findByTourId(Long tourId);
+
     boolean existsByTourIdAndDepartureDate(Long tourId, LocalDate departureDate);
 
     /** Всё, что выезжает в конкретный день — для «Расписания на неделю». */
@@ -23,6 +25,7 @@ public interface TripDateRepository extends JpaRepository<TripDate, Long> {
             select d from TripDate d
             join fetch d.tour t
             where d.departureDate = :date
+              and t.published = true
             order by t.name
             """)
     List<TripDate> findScheduleForDay(@Param("date") LocalDate date);

@@ -1,6 +1,7 @@
 package com.kettik.security;
 
 import com.kettik.config.AppConfig;
+import com.kettik.controller.AdminController;
 import com.kettik.controller.AuthController;
 import com.kettik.controller.BookingController;
 import com.kettik.controller.ManagerController;
@@ -8,8 +9,11 @@ import com.kettik.controller.TourController;
 import com.kettik.dto.BookingResponse;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.BookingStatus;
+import com.kettik.entity.TripStatus;
+import com.kettik.service.AdminTourService;
 import com.kettik.service.BookingService;
 import com.kettik.service.TourService;
+import com.kettik.service.TripService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -41,9 +45,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Проверяем, что защита действительно работает: поднимаем только веб-слой
  * (контроллеры + Spring Security), сервисы подменяем — база не нужна.
  */
-@WebMvcTest(controllers = {ManagerController.class, TourController.class, BookingController.class, AuthController.class})
+@WebMvcTest(controllers = {ManagerController.class, TourController.class, BookingController.class, AuthController.class,
+        AdminController.class})
 @Import({SecurityConfig.class, AppConfig.class, LoginAttemptLimiter.class})
-@TestPropertySource(properties = {"kettik.manager.username=manager", "kettik.manager.password=secret-pass"})
+@TestPropertySource(properties = {"kettik.manager.username=manager", "kettik.manager.password=secret-pass",
+        "kettik.admin.username=admin", "kettik.admin.password=admin-pass"})
 class SecurityTest {
 
     private static final String LOGIN_JSON = "{\"username\":\"manager\",\"password\":\"secret-pass\"}";
@@ -57,10 +63,15 @@ class SecurityTest {
     private BookingService bookingService;
     @MockitoBean
     private TourService tourService;
+    @MockitoBean
+    private TripService tripService;
+    @MockitoBean
+    private AdminTourService adminTourService;
 
     private static BookingResponse booking(BookingStatus status) {
         return new BookingResponse(1L, 1L, "Ала-Арча", LocalDate.of(2027, 3, 6), "Алия", "+996 555 123 456",
-                2, 1100, 2200, status, null, Instant.parse("2027-03-01T10:00:00Z"));
+                2, 1100, 2200, status, null, Instant.parse("2027-03-01T10:00:00Z"),
+                TripStatus.CONFIRMED, null, null, false);
     }
 
     // ---------- Кабинет менеджера закрыт ----------
@@ -102,6 +113,37 @@ class SecurityTest {
                         .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
+    }
+
+    @Test
+    void cancelTrip_withoutLogin_returns401() throws Exception {
+        mvc.perform(post("/api/manager/trips/5/cancel").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"WEATHER\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // ---------- Админка туров — только для роли ADMIN ----------
+
+    @Test
+    void adminApi_asManager_returns403() throws Exception {
+        mvc.perform(get("/api/admin/tours").with(user("manager").roles("MANAGER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminApi_asAdmin_returns200() throws Exception {
+        when(adminTourService.list()).thenReturn(List.of());
+
+        mvc.perform(get("/api/admin/tours").with(user("admin").roles("ADMIN", "MANAGER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminLogin_hasAdminAndManagerRoles() throws Exception {
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"admin-pass\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles").value(org.hamcrest.Matchers.containsInAnyOrder("ROLE_ADMIN", "ROLE_MANAGER")));
     }
 
     // ---------- Сайт для клиентов открыт ----------

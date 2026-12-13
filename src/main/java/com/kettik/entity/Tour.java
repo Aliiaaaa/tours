@@ -60,6 +60,31 @@ public class Tour {
     @Column(length = 2000)
     private String description;
 
+    /**
+     * Гарантированный выезд: тур едет при любом наборе (например, Узбекистан с фиксированными датами).
+     * Такие выезды сразу подтверждены, и отменить их из-за недобора нельзя.
+     */
+    @Column(nullable = false)
+    private boolean guaranteedDeparture;
+
+    /** Минимум человек, при котором выезд подтверждается (для туров «под набор»). */
+    @Column(nullable = false)
+    private int minGroupSize = 1;
+
+    /**
+     * Опубликован ли тур на сайте. Новый тур из админки — черновик (false), пока админ его не опубликует.
+     * default true — чтобы уже существующие в базе туры остались видимыми после добавления колонки.
+     */
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean published = true;
+
+    /** Фотографии тура (имена файлов). Первая — обложка. */
+    @ElementCollection
+    @CollectionTable(name = "tour_photos", joinColumns = @JoinColumn(name = "tour_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "file_name", length = 100)
+    private List<String> photos = new ArrayList<>();
+
     /** Что входит в стоимость: трансфер, питание, гид... */
     @ElementCollection
     @CollectionTable(name = "tour_included", joinColumns = @JoinColumn(name = "tour_id"))
@@ -87,6 +112,61 @@ public class Tour {
         }
     }
 
+    public static final int MAX_PHOTOS = 10;
+
+    /** Изменить данные тура из админки. */
+    public void updateDetails(String name, Country country, TourKind kind, int durationDays, Integer price,
+                              Integer oldPrice, String place, String description, List<String> included) {
+        this.name = name;
+        this.country = country;
+        this.kind = kind;
+        this.durationDays = durationDays;
+        this.price = price;
+        this.oldPrice = oldPrice;
+        this.place = place;
+        this.description = description;
+        this.included.clear();
+        if (included != null) {
+            this.included.addAll(included);
+        }
+    }
+
+    public void publish() {
+        this.published = true;
+    }
+
+    public void unpublish() {
+        this.published = false;
+    }
+
+    public void addPhoto(String fileName) {
+        if (photos.size() >= MAX_PHOTOS) {
+            throw new IllegalStateException("У тура может быть не больше " + MAX_PHOTOS + " фото");
+        }
+        photos.add(fileName);
+    }
+
+    public boolean removePhoto(String fileName) {
+        return photos.remove(fileName);
+    }
+
+    /** Сделать фото обложкой — переносим его на первое место. */
+    public void makeCover(String fileName) {
+        if (!photos.remove(fileName)) {
+            throw new IllegalArgumentException("У тура нет такого фото");
+        }
+        photos.add(0, fileName);
+    }
+
+    /** Задать условия выезда: гарантированный или «под набор» с минимумом группы. */
+    public void setDepartureRules(boolean guaranteed, int minGroupSize) {
+        if (minGroupSize < 1) {
+            throw new IllegalArgumentException("Минимум группы — хотя бы 1 человек");
+        }
+        this.guaranteedDeparture = guaranteed;
+        this.minGroupSize = guaranteed ? 1 : minGroupSize;
+    }
+
     /** Есть ли у тура фиксированная цена (а не «по запросу»). */
     public boolean hasPrice() {
         return price != null;
@@ -103,6 +183,10 @@ public class Tour {
     public String getPlace() { return place; }
     public String getDescription() { return description; }
     public List<String> getIncluded() { return included; }
+    public boolean isGuaranteedDeparture() { return guaranteedDeparture; }
+    public boolean isPublished() { return published; }
+    public List<String> getPhotos() { return photos; }
+    public int getMinGroupSize() { return minGroupSize; }
 
     public void setName(String name) { this.name = name; }
     public void setPrice(Integer price) { this.price = price; }

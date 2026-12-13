@@ -63,8 +63,8 @@ Content-Type: application/json
   "managerNote": "Созвонились, оплатит завтра"
 }
 
-### Менеджер: добавить тур
-POST http://localhost:8080/api/manager/tours
+### Админ: создать тур (сохранится черновиком; нужен вход admin)
+POST http://localhost:8080/api/admin/tours
 Content-Type: application/json
 
 {
@@ -75,14 +75,30 @@ Content-Type: application/json
   "price": 9500,
   "place": "Нарынская область",
   "description": "Высокогорное озеро и ночь в юрте.",
-  "included": ["Трансфер", "Питание", "Проживание в юртах", "Услуги гида"]
+  "included": ["Трансфер", "Питание", "Проживание в юртах", "Услуги гида"],
+  "guaranteedDeparture": false,
+  "minGroupSize": 6
 }
 
-### Менеджер: добавить дату к туру
-POST http://localhost:8080/api/manager/tours/1/dates
+### Админ: добавить дату к туру
+POST http://localhost:8080/api/admin/tours/1/dates
 Content-Type: application/json
 
 {
   "departureDate": "2027-01-10",
   "capacity": 18
 }
+
+### Админ: выезды по субботам и воскресеньям на месяц
+POST http://localhost:8080/api/admin/tours/1/schedule
+Content-Type: application/json
+
+{
+  "from": "2027-03-01",
+  "to": "2027-03-31",
+  "daysOfWeek": ["SATURDAY", "SUNDAY"],
+  "capacity": 18
+}
+
+### Админ: опубликовать тур
+POST http://localhost:8080/api/admin/tours/1/publish

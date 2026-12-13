@@ -3,6 +3,7 @@ package com.kettik.ai;
 import com.kettik.entity.Country;
 import com.kettik.entity.Tour;
 import com.kettik.entity.TripDate;
+import com.kettik.entity.TripStatus;
 import com.kettik.repository.TourRepository;
 import com.kettik.repository.TripDateRepository;
 import org.springframework.stereotype.Component;
@@ -52,7 +53,8 @@ public class AssistantCatalog {
                 .collect(Collectors.groupingBy(d -> d.getTour().getId(), LinkedHashMap::new, Collectors.toList()));
 
         StringBuilder text = new StringBuilder();
-        for (Tour tour : tourRepository.findAll()) {
+        List<Tour> tours = tourRepository.findVisible(today); // черновики и туры без будущих дат помощник не видит
+        for (Tour tour : tours) {
             text.append("- id=").append(tour.getId())
                     .append(" | ").append(tour.getName())
                     .append(" | ").append(COUNTRY.get(tour.getCountry()))
@@ -66,13 +68,19 @@ public class AssistantCatalog {
             String freeDates = dates.stream()
                     .filter(d -> d.getAvailableSeats() > 0)
                     .limit(MAX_DATES_PER_TOUR)
-                    .map(d -> d.getDepartureDate().format(DAY) + " (" + d.getAvailableSeats() + " мест)")
+                    .map(d -> d.getDepartureDate().format(DAY) + " (" + d.getAvailableSeats() + " мест, " + statusText(d) + ")")
                     .collect(Collectors.joining(", "));
+            text.append(tour.isGuaranteedDeparture() ? " | фиксированные даты" : " | выезд под набор группы, минимум " + tour.getMinGroupSize() + " чел.");
             text.append(" | даты: ").append(freeDates.isEmpty() ? "нет свободных дат, только по запросу" : freeDates);
             text.append('\n');
         }
 
-        Set<Long> ids = tourRepository.findAll().stream().map(Tour::getId).collect(Collectors.toSet());
+        Set<Long> ids = tours.stream().map(Tour::getId).collect(Collectors.toSet());
         return new Catalog(text.toString(), ids);
+    }
+
+    private static String statusText(TripDate date) {
+        if (date.getStatus() == TripStatus.CONFIRMED) return "выезд подтверждён";
+        return "набор группы, нужно ещё " + date.getPeopleToGo() + " чел.";
     }
 }

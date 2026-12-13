@@ -69,7 +69,7 @@ class AssistantServiceTest {
     }
 
     private static TourSummaryResponse tour(long id, String name, Country country, TourKind kind, int price) {
-        return new TourSummaryResponse(id, name, country, kind, 1, price, null, null, "Kettik", TODAY.plusDays(5), 10);
+        return new TourSummaryResponse(id, name, country, kind, 1, price, null, null, "Kettik", TODAY.plusDays(5), 10, null);
     }
 
     private final List<TourSummaryResponse> tours = List.of(
