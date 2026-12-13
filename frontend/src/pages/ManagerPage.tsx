@@ -1,4 +1,4 @@
-// Кабинет менеджера: вход, сводка по статусам (воронка продаж), фильтр, смена статуса и заметки.
+// Кабинет менеджера: вход, заявки (воронка продаж), выезды. Админу — ещё вкладка «Туры».
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
@@ -6,6 +6,7 @@ import { useAsync } from '../hooks/useAsync';
 import { CANCEL_REASON_LABEL, COUNTRY_LABEL, STATUS_LABEL, TRIP_STATUS_LABEL, bookingsWord, formatDateTime, formatDay, formatSom, onlyDigits } from '../lib/format';
 import type { Booking, BookingStatus, CancelReason, CurrentUser, ManagerTrip } from '../types';
 import { ErrorBox, Loading } from '../components/States';
+import { AdminToursPanel } from './AdminTours';
 
 /** Статусы, которые менеджер ставит вручную */
 const STATUSES: BookingStatus[] = ['NEW', 'CONFIRMED', 'PAID', 'CANCELLED'];
@@ -42,7 +43,7 @@ export function ManagerPage() {
       <ManagerHeader user={user ?? null} onLogout={logout} />
       {user === undefined && <Loading text="Проверяем вход…" />}
       {user === null && <LoginForm onLogin={setUser} />}
-      {user && <ManagerDashboard onUnauthorized={() => setUser(null)} />}
+      {user && <ManagerDashboard isAdmin={user.roles.includes('ROLE_ADMIN')} onUnauthorized={() => setUser(null)} />}
     </>
   );
 }
@@ -113,12 +114,12 @@ function LoginForm({ onLogin }: { onLogin: (user: CurrentUser) => void }) {
   );
 }
 
-function ManagerDashboard({ onUnauthorized }: { onUnauthorized: () => void }) {
+function ManagerDashboard({ isAdmin, onUnauthorized }: { isAdmin: boolean; onUnauthorized: () => void }) {
   const { data, error, loading, reload } = useAsync(() => api.getBookings(), []);
   const [filter, setFilter] = useState<BookingStatus | ''>('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [tab, setTab] = useState<'bookings' | 'trips'>('bookings');
+  const [tab, setTab] = useState<'bookings' | 'trips' | 'tours'>('bookings');
 
   useEffect(() => {
     if (!toast) return;
@@ -151,9 +152,16 @@ function ManagerDashboard({ onUnauthorized }: { onUnauthorized: () => void }) {
           <button type="button" role="tab" aria-selected={tab === 'trips'} aria-pressed={tab === 'trips'} onClick={() => setTab('trips')}>
             Выезды
           </button>
+          {isAdmin && (
+            <button type="button" role="tab" aria-selected={tab === 'tours'} aria-pressed={tab === 'tours'} onClick={() => setTab('tours')}>
+              Туры
+            </button>
+          )}
         </div>
 
-        {tab === 'trips' ? (
+        {tab === 'tours' && isAdmin ? (
+          <AdminToursPanel onError={handleError} onToast={(text) => setToast({ text })} />
+        ) : tab === 'trips' ? (
           <TripsPanel
             onError={handleError}
             onToast={(text) => setToast({ text })}

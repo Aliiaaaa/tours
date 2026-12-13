@@ -1,6 +1,6 @@
 // Всё общение с бэкендом в одном месте.
 // Если сервер вернул ошибку, бросаем ApiError с понятным сообщением из ErrorResponse.
-import type { AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, ManagerTrip, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
+import type { AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -31,7 +31,8 @@ async function ensureCsrfToken(): Promise<string | null> {
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = body instanceof FormData; // загрузка файлов: браузер сам поставит нужный Content-Type
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   // Все запросы, которые что-то меняют, Spring Security пропускает только с CSRF-токеном
   if (method !== 'GET') {
     const token = await ensureCsrfToken();
@@ -43,7 +44,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     response = await fetch(url, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body)
     });
   } catch {
     throw new ApiError('Нет связи с сервером. Проверьте, что бэкенд запущен.', 0);
@@ -120,5 +121,32 @@ export const api = {
   },
   cancelTrip(id: number, reason: CancelReason, note: string) {
     return request<CancelTripResponse>('POST', `/api/manager/trips/${id}/cancel`, { reason, note });
+  },
+
+  // Админка туров (только роль ADMIN)
+  admin: {
+    tours: () => request<AdminTour[]>('GET', '/api/admin/tours'),
+    tour: (id: number) => request<AdminTour>('GET', `/api/admin/tours/${id}`),
+    create: (form: TourForm) => request<AdminTour>('POST', '/api/admin/tours', form),
+    update: (id: number, form: TourForm) => request<AdminTour>('PUT', `/api/admin/tours/${id}`, form),
+    publish: (id: number) => request<AdminTour>('POST', `/api/admin/tours/${id}/publish`),
+    unpublish: (id: number) => request<AdminTour>('POST', `/api/admin/tours/${id}/unpublish`),
+    remove: (id: number) => request<void>('DELETE', `/api/admin/tours/${id}`),
+    addDate: (id: number, departureDate: string, capacity: number) =>
+      request<AdminTour>('POST', `/api/admin/tours/${id}/dates`, { departureDate, capacity }),
+    addSchedule: (id: number, from: string, to: string, daysOfWeek: DayOfWeek[], capacity: number) =>
+      request<ScheduleResult>('POST', `/api/admin/tours/${id}/schedule`, { from, to, daysOfWeek, capacity }),
+    changeCapacity: (dateId: number, capacity: number) =>
+      request<AdminTour>('PATCH', `/api/admin/dates/${dateId}`, { capacity }),
+    deleteDate: (dateId: number) => request<AdminTour>('DELETE', `/api/admin/dates/${dateId}`),
+    uploadPhotos: (id: number, files: File[]) => {
+      const form = new FormData();
+      files.forEach((file) => form.append('files', file));
+      return request<AdminTour>('POST', `/api/admin/tours/${id}/photos`, form);
+    },
+    deletePhoto: (id: number, name: string) =>
+      request<AdminTour>('DELETE', `/api/admin/tours/${id}/photos/${encodeURIComponent(name)}`),
+    makeCover: (id: number, name: string) =>
+      request<AdminTour>('POST', `/api/admin/tours/${id}/photos/${encodeURIComponent(name)}/cover`)
   }
 };

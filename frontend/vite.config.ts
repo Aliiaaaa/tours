@@ -5,9 +5,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    // Во время разработки все запросы /api/... Vite пересылает в Spring Boot на 8080
+    // Во время разработки запросы /api/... и фото /uploads/... Vite пересылает в Spring Boot на 8080
     proxy: {
-      '/api': 'http://localhost:8080'
+      '/api': 'http://localhost:8080',
+      '/uploads': 'http://localhost:8080' // фото туров
     }
   },
   build: {

@@ -41,7 +41,7 @@ function TourView({ tour }: { tour: TourDetails }) {
       <Link to="/" className="btn btn-link"><Icon name="back" size={16} /> Все туры</Link>
       <div className="tour-layout">
         <div className="tour-main">
-          <div className="hero" style={{ background: toneFor(tour.id) }}><Mountains height={225} /></div>
+          <Gallery tour={tour} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <span className="meta" style={{ fontSize: 13 }}>{COUNTRY_LABEL[tour.country]} · {kindLabel(tour)}</span>
             <div className="title-row">
@@ -99,15 +99,33 @@ function TourView({ tour }: { tour: TourDetails }) {
   );
 }
 
-/** Условия выезда: гарантированный или «под набор» */
-function DepartureRule({ tour }: { tour: TourDetails }) {
-  if (tour.guaranteedDeparture) {
-    return (
-      <p className="rule rule-ok">
-        <Icon name="check" size={16} /> Гарантированный выезд — едем при любом количестве участников
-      </p>
-    );
+/** Фото тура: большое + миниатюры. Если фото нет — цветная обложка с горами. */
+function Gallery({ tour }: { tour: TourDetails }) {
+  const [index, setIndex] = useState(0);
+  if (tour.photos.length === 0) {
+    return <div className="hero" style={{ background: toneFor(tour.id) }}><Mountains height={225} /></div>;
   }
+  const current = tour.photos[Math.min(index, tour.photos.length - 1)];
+  return (
+    <div className="gallery">
+      <div className="hero"><img src={current} alt={tour.name} className="cover-img" /></div>
+      {tour.photos.length > 1 && (
+        <div className="thumbs">
+          {tour.photos.map((url, i) => (
+            <button key={url} type="button" className="thumb" aria-pressed={url === current}
+              aria-label={`Фото ${i + 1}`} onClick={() => setIndex(i)}>
+              <img src={url} alt="" loading="lazy" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Условия выезда для туров «под набор». Для туров с фиксированными датами ничего не пишем. */
+function DepartureRule({ tour }: { tour: TourDetails }) {
+  if (tour.guaranteedDeparture) return null;
   return (
     <p className="rule">
       Выезд при наборе группы от {plural(tour.minGroupSize, 'человека', 'человек', 'человек')}.

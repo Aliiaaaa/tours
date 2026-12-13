@@ -18,7 +18,9 @@ export function TourCard({ tour }: { tour: TourSummary }) {
   return (
     <button type="button" className="card" onClick={() => navigate(`/tours/${tour.id}`)}>
       <span className="cover" style={{ background: toneFor(tour.id) }}>
-        <Mountains height={300} />
+        {tour.coverPhoto
+          ? <img src={tour.coverPhoto} alt="" className="cover-img" loading="lazy" />
+          : <Mountains height={300} />}
         {!!tour.discountPercent && <span className="badge-discount">−{tour.discountPercent}%</span>}
         {isFav(tour.id) && (
           <span className="badge-fav">

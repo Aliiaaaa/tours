@@ -20,6 +20,8 @@ export interface TourSummary {
   organizerName: string;
   nextDeparture: string | null;
   nextAvailableSeats: number | null;
+  /** Адрес обложки или null — тогда рисуем горы */
+  coverPhoto: string | null;
 }
 
 /** TripDateResponse — дата выезда */
@@ -52,6 +54,8 @@ export interface TourDetails {
   /** Гарантированный выезд — едет при любом наборе */
   guaranteedDeparture: boolean;
   minGroupSize: number;
+  /** Адреса фото, первое — обложка */
+  photos: string[];
 }
 
 /** ScheduleItemResponse — строка расписания */
@@ -137,4 +141,62 @@ export interface ManagerTrip {
 export interface CancelTripResponse {
   trip: ManagerTrip;
   affectedBookings: Booking[];
+}
+
+// ---------- Админка туров ----------
+
+export interface Photo {
+  name: string;
+  url: string;
+}
+
+export interface AdminTripDate {
+  id: number;
+  departureDate: string;
+  capacity: number;
+  bookedSeats: number;
+  status: TripStatus;
+  /** Есть брони — удалить дату нельзя, только отменить выезд */
+  hasBookings: boolean;
+}
+
+export interface AdminTour {
+  id: number;
+  name: string;
+  country: Country;
+  kind: TourKind;
+  durationDays: number;
+  price: number | null;
+  oldPrice: number | null;
+  place: string | null;
+  description: string | null;
+  included: string[];
+  guaranteedDeparture: boolean;
+  minGroupSize: number;
+  published: boolean;
+  photos: Photo[];
+  dates: AdminTripDate[];
+  hasBookings: boolean;
+}
+
+/** Данные формы тура — то же, что CreateTourRequest на бэкенде */
+export interface TourForm {
+  name: string;
+  country: Country;
+  kind: TourKind;
+  durationDays: number;
+  price: number | null;
+  oldPrice: number | null;
+  place: string;
+  description: string;
+  included: string[];
+  guaranteedDeparture: boolean;
+  minGroupSize: number;
+}
+
+export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+
+export interface ScheduleResult {
+  created: string[];
+  skipped: number;
 }
