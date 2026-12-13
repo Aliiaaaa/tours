@@ -14,6 +14,7 @@ import com.kettik.entity.TripDate;
 import com.kettik.entity.TripStatus;
 import com.kettik.repository.BookingRepository;
 import com.kettik.repository.TripDateRepository;
+import com.kettik.telegram.TelegramNotifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,6 +42,8 @@ class TripServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
 
     @Mock
+    private TelegramNotifier notifier;
+    @Mock
     private TripDateRepository tripDateRepository;
     @Mock
     private BookingRepository bookingRepository;
@@ -52,7 +55,7 @@ class TripServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(BISHKEK).toInstant(), BISHKEK);
-        tripService = new TripService(tripDateRepository, bookingRepository, clock, 5);
+        tripService = new TripService(tripDateRepository, bookingRepository, clock, 5, notifier);
         Organizer kettik = new Organizer("Kettik", null, null);
         kgTour = new Tour(kettik, "Ала-Арча", Country.KG, TourKind.ONE_DAY, 1, 1100, null, null, null, List.of());
         kgTour.setDepartureRules(false, 8);

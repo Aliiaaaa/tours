@@ -11,6 +11,7 @@ import { FavoritesPage } from './pages/FavoritesPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { InfoPage } from './pages/InfoPage';
 import { ManagerPage } from './pages/ManagerPage';
+import { LoginDonePage } from './pages/LoginDonePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export function App() {
@@ -26,6 +27,7 @@ export function App() {
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/login/done" element={<LoginDonePage />} />
         <Route path="/about" element={<InfoPage page="about" />} />
         <Route path="/certs" element={<InfoPage page="certs" />} />
         <Route path="/contacts" element={<InfoPage page="contacts" />} />

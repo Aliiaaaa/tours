@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, plural, seatsWord, toneFor, tripStatusShort } from '../lib/format';
 import { useGuest } from '../store/GuestContext';
+import { useAccount } from '../store/AccountContext';
 import type { TourDetails } from '../types';
 import { Icon } from '../components/Icon';
 import { Mountains } from '../components/Mountains';
@@ -30,6 +31,7 @@ export function TourPage() {
 function TourView({ tour }: { tour: TourDetails }) {
   const navigate = useNavigate();
   const { isFav, toggleFav } = useGuest();
+  const { account, requireLogin } = useAccount();
   const [dateId, setDateId] = useState<number | null>(null);
   const [people, setPeople] = useState(1);
 
@@ -78,7 +80,9 @@ function TourView({ tour }: { tour: TourDetails }) {
               onBuy={() => {
                 if (dateId === null) return;
                 const state: CheckoutState = { tour, tripDateId: dateId, people };
-                navigate('/checkout', { state });
+                // Покупка только после входа: гостю открываем окно входа, после него — сразу оформление
+                if (account) navigate('/checkout', { state });
+                else requireLogin({ path: '/checkout', state });
               }}
             />
           ) : (

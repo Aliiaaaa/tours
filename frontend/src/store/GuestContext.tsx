@@ -1,5 +1,5 @@
-// Данные гостя: профиль, избранное и номера своих броней.
-// Регистрации нет — всё хранится в localStorage этого браузера.
+// Данные браузера: избранное, имя и телефон для подстановки.
+// Хранятся в localStorage. Когда клиент входит, избранное синхронизируется с аккаунтом (см. AccountContext).
 // Context делает эти данные доступными в любом компоненте через useGuest().
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
@@ -20,6 +20,8 @@ interface GuestContextValue extends GuestData {
   toggleFav: (tourId: number) => void;
   rememberBooking: (booking: SavedBooking, name: string) => void;
   saveProfile: (name: string, phone: string) => void;
+  /** Заменить избранное целиком — когда пришло избранное из аккаунта */
+  replaceFavs: (tourIds: number[]) => void;
 }
 
 const STORAGE_KEY = 'kettik.guest.v1';
@@ -78,9 +80,13 @@ export function GuestProvider({ children }: { children: ReactNode }) {
     setGuest((g) => ({ ...g, name, phone }));
   }, []);
 
+  const replaceFavs = useCallback((tourIds: number[]) => {
+    setGuest((g) => ({ ...g, favs: tourIds }));
+  }, []);
+
   const value = useMemo(
-    () => ({ ...guest, isFav, toggleFav, rememberBooking, saveProfile }),
-    [guest, isFav, toggleFav, rememberBooking, saveProfile]
+    () => ({ ...guest, isFav, toggleFav, rememberBooking, saveProfile, replaceFavs }),
+    [guest, isFav, toggleFav, rememberBooking, saveProfile, replaceFavs]
   );
 
   return <GuestContext.Provider value={value}>{children}</GuestContext.Provider>;

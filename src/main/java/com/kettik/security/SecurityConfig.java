@@ -8,6 +8,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -20,6 +22,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
@@ -30,7 +33,8 @@ import java.io.IOException;
  *
  *  - /api/admin/** — только для администратора (роль ADMIN): туры, даты, фото;
  *  - /api/manager/** — для менеджера (роль MANAGER): заявки и выезды. У админа есть обе роли;
- *  - всё остальное (каталог, бронь, помощник, страницы сайта) — открыто для всех;
+ *  - POST /api/bookings и /api/account/** — только для вошедшего клиента (роль CUSTOMER, вход через Telegram или Google);
+ *  - всё остальное (каталог, расписание, помощник, страницы сайта) — открыто для всех;
  *  - вход через POST /api/auth/login, выход — POST /api/auth/logout, вход хранится в сессии;
  *  - CSRF-защита включена для всех изменяющих запросов (POST, PATCH, DELETE);
  *  - ошибки доступа отдаём JSON-ом: 401 — не вошли, 403 — нет прав или нет CSRF-токена.
@@ -44,18 +48,26 @@ public class SecurityConfig {
     private static final String DEV_ADMIN_PASSWORD = "admin123";
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper,
+                                                   ObjectProvider<ClientRegistrationRepository> googleClients,
+                                                   ObjectProvider<GoogleLoginSuccessHandler> googleSuccess) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/manager/**").hasRole("MANAGER")
+                        // Покупка и профиль — только после входа клиента (Telegram или Google)
+                        .requestMatchers(HttpMethod.POST, "/api/bookings").hasRole("CUSTOMER")
+                        .requestMatchers("/api/account/**", "/api/auth/customer/google/link").hasRole("CUSTOMER")
                         .anyRequest().permitAll())
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, e) ->
-                                writeError(response, objectMapper, HttpStatus.UNAUTHORIZED, "Войдите в кабинет менеджера"))
+                                writeError(response, objectMapper, HttpStatus.UNAUTHORIZED,
+                                        request.getRequestURI().startsWith("/api/manager") || request.getRequestURI().startsWith("/api/admin")
+                                                ? "Войдите в кабинет менеджера"
+                                                : "Войдите через Telegram или Google, чтобы продолжить"))
                         .accessDeniedHandler((request, response, e) ->
                                 writeError(response, objectMapper, HttpStatus.FORBIDDEN, "Доступ запрещён. Обновите страницу и попробуйте ещё раз")))
                 .logout(logout -> logout
@@ -64,6 +76,14 @@ public class SecurityConfig {
                 // Стандартные страница входа и всплывающее окно браузера нам не нужны — вход делает React
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable());
+
+        // Вход через Google — только если заданы ключи (см. GoogleAuthConfig)
+        if (googleClients.getIfAvailable() != null) {
+            http.oauth2Login(oauth -> oauth
+                    .loginPage("/profile") // своя страница входа, стандартная Spring не нужна
+                    .successHandler(googleSuccess.getObject())
+                    .failureHandler((request, response, e) -> response.sendRedirect("/login/done?error=google")));
+        }
         return http.build();
     }
 

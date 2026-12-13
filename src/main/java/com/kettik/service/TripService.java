@@ -11,6 +11,8 @@ import com.kettik.entity.TripStatus;
 import com.kettik.exception.NotFoundException;
 import com.kettik.repository.BookingRepository;
 import com.kettik.repository.TripDateRepository;
+import com.kettik.telegram.ClientMessages;
+import com.kettik.telegram.TelegramNotifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,15 +44,18 @@ public class TripService {
     private final BookingRepository bookingRepository;
     private final Clock clock;
     private final int decisionDays;
+    private final TelegramNotifier notifier;
 
     public TripService(TripDateRepository tripDateRepository,
                        BookingRepository bookingRepository,
                        Clock clock,
-                       @Value("${kettik.trips.decision-days:5}") int decisionDays) {
+                       @Value("${kettik.trips.decision-days:5}") int decisionDays,
+                       TelegramNotifier notifier) {
         this.tripDateRepository = tripDateRepository;
         this.bookingRepository = bookingRepository;
         this.clock = clock;
         this.decisionDays = decisionDays;
+        this.notifier = notifier;
     }
 
     /** Выезды на ближайшие days дней — для вкладки «Выезды» в кабинете менеджера. */
@@ -64,7 +69,13 @@ public class TripService {
     @Transactional
     public ManagerTripResponse confirm(Long tripDateId) {
         TripDate trip = findForUpdate(tripDateId);
+        boolean wasConfirmed = trip.getStatus() == TripStatus.CONFIRMED;
         trip.confirm();
+        if (!wasConfirmed) {
+            bookingRepository.findByTripDateIdAndStatusIn(tripDateId, ACTIVE)
+                    .stream().filter(b -> b.getCustomer() != null)
+                    .forEach(b -> notifier.notify(b.getCustomer(), ClientMessages.tripConfirmed(b)));
+        }
         return toManagerTrip(trip);
     }
 
@@ -76,6 +87,8 @@ public class TripService {
         String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
         trip.cancel(request.reason(), note); // бросит ошибку, если выезд уже отменён или гарантирован
         affected.forEach(Booking::markTripCancelled);
+        affected.stream().filter(b -> b.getCustomer() != null)
+                .forEach(b -> notifier.notify(b.getCustomer(), ClientMessages.tripCancelled(b, request.reason(), note)));
 
         List<BookingResponse> toNotify = affected.stream().map(DtoMapper::toResponse).toList();
         return new CancelTripResponse(toManagerTrip(trip), toNotify);

@@ -1,23 +1,27 @@
 // Пункты личного кабинета — используются и в меню шапки, и в боковой панели
 import { NavLink } from 'react-router-dom';
 import { useGuest } from '../store/GuestContext';
+import { useAccount } from '../store/AccountContext';
 import { initialsOf } from '../lib/format';
 import { Icon, type IconName } from './Icon';
 
-const ITEMS: { to: string; label: string; icon: IconName; count: 'bookings' | 'favs' | null }[] = [
-  { to: '/history', label: 'История броней', icon: 'history', count: 'bookings' },
-  { to: '/favorites', label: 'Избранное', icon: 'heart', count: 'favs' },
-  { to: '/profile', label: 'Профиль', icon: 'profile', count: null }
+const ITEMS: { to: string; label: string; icon: IconName; countFavs: boolean }[] = [
+  { to: '/history', label: 'История броней', icon: 'history', countFavs: false },
+  { to: '/favorites', label: 'Избранное', icon: 'heart', countFavs: true },
+  { to: '/profile', label: 'Профиль', icon: 'profile', countFavs: false }
 ];
 
 export function UserBlock() {
-  const { name, phone } = useGuest();
+  const { account } = useAccount();
+  const name = account?.name ?? '';
   return (
     <>
-      <span className="avatar">{initialsOf(name)}</span>
+      <span className="avatar">{account ? initialsOf(name) : '?'}</span>
       <span className="user-text">
-        <span className="user-name">{name.trim() || 'Гость'}</span>
-        <span className="user-sub">{phone.trim() || 'Добавьте телефон'}</span>
+        <span className="user-name">{account ? name || 'Без имени' : 'Гость'}</span>
+        <span className="user-sub">
+          {account ? account.phone ?? account.email ?? 'Добавьте телефон' : 'Войдите, чтобы покупать туры'}
+        </span>
       </span>
     </>
   );
@@ -28,7 +32,7 @@ export function CabinetNav({ onPick }: { onPick?: () => void }) {
   return (
     <>
       {ITEMS.map((item) => {
-        const count = item.count ? guest[item.count].length : 0;
+        const count = item.countFavs ? guest.favs.length : 0;
         return (
           // NavLink сам ставит aria-current="page" на активный пункт
           <NavLink key={item.to} to={item.to} className="nav-item" onClick={onPick}>

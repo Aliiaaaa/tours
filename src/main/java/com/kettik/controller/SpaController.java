@@ -15,7 +15,7 @@ public class SpaController {
             "/schedule", "/tours/{id}", "/checkout", "/done",
             "/history", "/favorites", "/profile",
             "/about", "/certs", "/contacts",
-            "/manager"
+            "/manager", "/login/done"
     })
     public String forwardToReact() {
         return "forward:/index.html";

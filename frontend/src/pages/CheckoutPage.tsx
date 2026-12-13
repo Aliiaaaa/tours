@@ -3,6 +3,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { formatDay, formatSom } from '../lib/format';
 import { useGuest } from '../store/GuestContext';
+import { useAccount } from '../store/AccountContext';
+import { Loading } from '../components/States';
+import type { Account } from '../types';
 import { Icon } from '../components/Icon';
 import type { CheckoutState } from './TourPage';
 
@@ -11,20 +14,44 @@ export function CheckoutPage() {
   const draft = location.state as CheckoutState | null;
   // Если открыли /checkout напрямую, без выбранного тура — отправляем на главную
   if (!draft) return <Navigate to="/" replace />;
-  return <CheckoutForm draft={draft} />;
+  return <CheckoutGate draft={draft} />;
 }
 
-function CheckoutForm({ draft }: { draft: CheckoutState }) {
+/** Покупка только после входа: гостю показываем приглашение войти, после входа он вернётся сюда же. */
+function CheckoutGate({ draft }: { draft: CheckoutState }) {
+  const { account, requireLogin } = useAccount();
+  if (account === undefined) return <Loading text="Проверяем вход…" />;
+  if (account === null) {
+    return (
+      <div className="page slim" style={{ paddingTop: 20 }}>
+        <Link to={`/tours/${draft.tour.id}`} className="btn btn-link"><Icon name="back" size={16} /> Назад к туру</Link>
+        <div className="login-promo" style={{ marginTop: 12 }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 22 }}>Войдите, чтобы оформить бронь</h1>
+            <p className="muted" style={{ margin: '6px 0 0' }}>
+              Это займёт полминуты: через Telegram или Google, без пароля. Бронь сохранится в профиле.
+            </p>
+          </div>
+          <button type="button" className="btn" onClick={() => requireLogin({ path: '/checkout', state: draft })}>Войти</button>
+        </div>
+      </div>
+    );
+  }
+  return <CheckoutForm draft={draft} account={account} />;
+}
+
+function CheckoutForm({ draft, account }: { draft: CheckoutState; account: Account }) {
   const navigate = useNavigate();
   const guest = useGuest();
+  const { refresh, requireLogin } = useAccount();
   const { tour, tripDateId, people } = draft;
   const date = tour.dates.find((d) => d.id === tripDateId);
   const price = tour.price ?? 0;
   const total = formatSom(price * people);
 
   // Имя и телефон подставляются из профиля
-  const [name, setName] = useState(guest.name);
-  const [phone, setPhone] = useState(guest.phone);
+  const [name, setName] = useState(account.name ?? guest.name);
+  const [phone, setPhone] = useState(account.phone ?? guest.phone);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [sending, setSending] = useState(false);
@@ -43,10 +70,17 @@ function CheckoutForm({ draft }: { draft: CheckoutState }) {
     setSending(true);
     try {
       const booking = await api.createBooking({ tripDateId, customerName: name.trim(), phone: phone.trim(), people });
-      guest.rememberBooking({ id: booking.id, phone: phone.trim() }, name.trim());
+      guest.saveProfile(name.trim(), phone.trim());
+      void refresh(); // телефон мог сохраниться в профиль
       // replace: чтобы кнопка «Назад» не вернула на уже отправленную форму
       navigate('/done', { replace: true, state: { booking } });
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        // сессия закончилась — входим заново и возвращаемся к оформлению
+        setSending(false);
+        requireLogin({ path: '/checkout', state: draft });
+        return;
+      }
       if (e instanceof ApiError && Object.keys(e.fieldErrors).length) setFieldErrors(e.fieldErrors);
       else setFormError((e as Error).message);
       setSending(false);
@@ -68,9 +102,13 @@ function CheckoutForm({ draft }: { draft: CheckoutState }) {
           <div className="field">
             <label htmlFor="f-phone" className="label">Телефон (WhatsApp)</label>
             <input id="f-phone" name="phone" type="tel" autoComplete="tel" placeholder="+996 ___ ___ ___"
-              value={phone} onChange={(e) => setPhone(e.target.value)} className={fieldErrors.phone ? 'invalid' : ''} />
+              value={phone} onChange={(e) => setPhone(e.target.value)} className={fieldErrors.phone ? 'invalid' : ''}
+              disabled={account.phoneVerified} />
             <span className="error">{fieldErrors.phone ?? ''}</span>
-            <span className="muted small">Пришлём подтверждение и детали сбора</span>
+            <span className="muted small">
+              {account.phoneVerified ? 'Номер подтверждён через Telegram. ' : ''}
+              {account.telegramLinked ? 'Подтверждение придёт в Telegram, детали сбора — от менеджера' : 'Пришлём подтверждение и детали сбора'}
+            </span>
           </div>
           {formError && <p className="alert" role="alert">{formError}</p>}
           <button type="submit" className="btn btn-block" disabled={sending}>

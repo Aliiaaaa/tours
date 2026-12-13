@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -159,6 +160,39 @@ class SecurityTest {
     void publicBooking_withoutCsrfToken_isRejected() throws Exception {
         mvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"tripDateId\":1,\"customerName\":\"Алия\",\"phone\":\"+996555123456\",\"people\":1}"))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---------- Покупка только после входа клиента ----------
+
+    private static final String BOOKING_JSON = "{\"tripDateId\":1,\"customerName\":\"Алия\",\"phone\":\"+996555123456\",\"people\":1}";
+
+    @Test
+    void booking_withoutCustomerLogin_returns401() throws Exception {
+        mvc.perform(post("/api/bookings").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BOOKING_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Войдите через Telegram или Google, чтобы продолжить"));
+    }
+
+    @Test
+    void booking_asCustomer_isCreatedForThisAccount() throws Exception {
+        when(bookingService.create(any(), eq(5L))).thenReturn(booking(BookingStatus.NEW));
+
+        mvc.perform(post("/api/bookings").with(authentication(new CustomerAuthentication(5L))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(BOOKING_JSON))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void customer_cannotOpenManagerApi() throws Exception {
+        mvc.perform(get("/api/manager/bookings").with(authentication(new CustomerAuthentication(5L))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void manager_cannotBookAsCustomer() throws Exception {
+        mvc.perform(post("/api/bookings").with(user("manager").roles("MANAGER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(BOOKING_JSON))
                 .andExpect(status().isForbidden());
     }
 

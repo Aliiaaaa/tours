@@ -2,9 +2,11 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { formatDay, formatSom } from '../lib/format';
 import type { Booking } from '../types';
 import { Icon } from '../components/Icon';
+import { useAccount } from '../store/AccountContext';
 
 export function DonePage() {
   const booking = (useLocation().state as { booking?: Booking } | null)?.booking;
+  const { account } = useAccount();
   if (!booking) return <Navigate to="/" replace />;
 
   return (
@@ -16,7 +18,8 @@ export function DonePage() {
           {booking.tourName}, {formatDay(booking.departureDate)} — {booking.people} чел., {formatSom(booking.totalPrice)}.
         </p>
         <p className="muted" style={{ margin: 0 }}>
-          Номер брони <strong>#{booking.id}</strong>. Менеджер напишет вам в WhatsApp с деталями сбора.
+          Номер брони <strong>#{booking.id}</strong>. Бронь сохранена в профиле.
+          {account?.telegramLinked ? ' Подтверждение уже отправили вам в Telegram.' : ''} Менеджер напишет вам в WhatsApp с деталями сбора.
         </p>
         <div className="done-actions">
           <Link to="/history" className="btn">Мои брони</Link>

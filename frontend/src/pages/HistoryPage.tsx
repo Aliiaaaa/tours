@@ -2,24 +2,27 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { CANCEL_REASON_LABEL, CLIENT_STATUS_LABEL, formatDay, formatSom, toneFor } from '../lib/format';
-import { useGuest, type SavedBooking } from '../store/GuestContext';
-import type { Booking } from '../types';
+import { useAccount } from '../store/AccountContext';
 import { Empty, ErrorBox, Loading } from '../components/States';
 
-/** Брони могли оформляться на разные телефоны — спрашиваем сервер по каждому телефону отдельно */
-async function loadMyBookings(saved: SavedBooking[]): Promise<Booking[]> {
-  const byPhone = new Map<string, number[]>();
-  saved.forEach((b) => byPhone.set(b.phone, [...(byPhone.get(b.phone) ?? []), b.id]));
-  const results = await Promise.all([...byPhone].map(([phone, ids]) => api.getMyBookings(ids, phone)));
-  return results.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+export function HistoryPage() {
+  const { account, requireLogin } = useAccount();
+  if (account === undefined) return <Loading text="Загружаем брони…" />;
+  if (account === null) {
+    return (
+      <div className="page narrow">
+        <h1 className="h-page">История броней</h1>
+        <Empty action={<button type="button" className="btn" onClick={() => requireLogin({ path: '/history' })}>Войти</button>}>
+          Войдите через Telegram или Google — здесь появятся все ваши брони, даже сделанные раньше на ваш номер.
+        </Empty>
+      </div>
+    );
+  }
+  return <AccountHistory accountId={account.id} />;
 }
 
-export function HistoryPage() {
-  const { bookings: saved } = useGuest();
-  const { data: bookings, error, loading } = useAsync(
-    () => (saved.length ? loadMyBookings(saved) : Promise.resolve([])),
-    [saved.length]
-  );
+function AccountHistory({ accountId }: { accountId: number }) {
+  const { data: bookings, error, loading } = useAsync(() => api.accountBookings(), [accountId]);
 
   return (
     <div className="page narrow">

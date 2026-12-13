@@ -64,6 +64,11 @@ public class Booking {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** Аккаунт клиента, если бронь сделана после входа (или привязана позже по подтверждённому телефону). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "customer_id")
+    private Customer customer;
+
     protected Booking() {
         // нужен для JPA
     }
@@ -122,6 +127,10 @@ public class Booking {
     public String getManagerNote() { return managerNote; }
     public Instant getCreatedAt() { return createdAt; }
     public BookingStatus getStatusBeforeTripCancel() { return statusBeforeTripCancel; }
+
+    public Customer getCustomer() { return customer; }
+
+    public void attachTo(Customer customer) { this.customer = customer; }
 
     public void setStatus(BookingStatus status) { this.status = status; }
     public void setManagerNote(String managerNote) { this.managerNote = managerNote; }

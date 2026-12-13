@@ -5,19 +5,21 @@ import com.kettik.dto.CreateBookingRequest;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.Booking;
 import com.kettik.entity.BookingStatus;
+import com.kettik.entity.Customer;
 import com.kettik.entity.Tour;
 import com.kettik.entity.TripDate;
 import com.kettik.exception.BookingException;
 import com.kettik.exception.NotFoundException;
 import com.kettik.repository.BookingRepository;
 import com.kettik.repository.TripDateRepository;
+import com.kettik.telegram.ClientMessages;
+import com.kettik.telegram.TelegramNotifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -42,17 +44,30 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final TripDateRepository tripDateRepository;
     private final Clock clock;
+    private final CustomerService customerService;
+    private final TelegramNotifier notifier;
 
     public BookingService(BookingRepository bookingRepository,
                           TripDateRepository tripDateRepository,
-                          Clock clock) {
+                          Clock clock,
+                          CustomerService customerService,
+                          TelegramNotifier notifier) {
         this.bookingRepository = bookingRepository;
         this.tripDateRepository = tripDateRepository;
         this.clock = clock;
+        this.customerService = customerService;
+        this.notifier = notifier;
     }
 
+    /** Бронь без аккаунта (используется в тестах и для старых сценариев). */
     @Transactional
     public BookingResponse create(CreateBookingRequest request) {
+        return create(request, null);
+    }
+
+    /** Бронь от клиента с аккаунтом: бронь привязываем к аккаунту и пишем ему в Telegram. */
+    @Transactional
+    public BookingResponse create(CreateBookingRequest request, Long customerId) {
         // Берём дату с блокировкой, чтобы два человека не заняли одно и то же место.
         TripDate tripDate = tripDateRepository.findByIdForUpdate(request.tripDateId())
                 .orElseThrow(() -> new NotFoundException("Дата выезда не найдена"));
@@ -85,27 +100,14 @@ public class BookingService {
                 request.phone().trim(),
                 request.people(),
                 tour.getPrice());
-        return DtoMapper.toResponse(bookingRepository.save(booking));
-    }
-
-    /**
-     * «Мои брони» для клиента без регистрации.
-     * Браузер хранит номера своих броней, а сервер отдаёт только те,
-     * у которых совпадает телефон — так чужую бронь по номеру не подсмотреть.
-     */
-    public List<BookingResponse> findMine(List<Long> ids, String phone) {
-        if (ids == null || ids.isEmpty() || phone == null || phone.isBlank()) {
-            return List.of();
+        Booking saved = bookingRepository.save(booking);
+        if (customerId != null) {
+            Customer customer = customerService.find(customerId);
+            saved.attachTo(customer);
+            customerService.rememberPhoneFromBooking(customer, request.phone());
+            notifier.notify(customer, ClientMessages.bookingCreated(saved));
         }
-        if (ids.size() > 50) {
-            throw new IllegalArgumentException("Слишком много броней в одном запросе");
-        }
-        String digits = onlyDigits(phone);
-        return bookingRepository.findAllById(ids).stream()
-                .filter(b -> onlyDigits(b.getPhone()).equals(digits))
-                .sorted(Comparator.comparing(Booking::getCreatedAt).reversed())
-                .map(DtoMapper::toResponse)
-                .toList();
+        return DtoMapper.toResponse(saved);
     }
 
     public BookingResponse get(Long bookingId) {
@@ -145,10 +147,6 @@ public class BookingService {
             booking.setManagerNote(request.managerNote().trim());
         }
         return DtoMapper.toResponse(booking);
-    }
-
-    private static String onlyDigits(String value) {
-        return value == null ? "" : value.replaceAll("\\D", "");
     }
 
     /**

@@ -8,7 +8,10 @@ export default defineConfig({
     // Во время разработки запросы /api/... и фото /uploads/... Vite пересылает в Spring Boot на 8080
     proxy: {
       '/api': 'http://localhost:8080',
-      '/uploads': 'http://localhost:8080' // фото туров
+      '/uploads': 'http://localhost:8080', // фото туров
+      // Вход через Google: адреса Spring Security
+      '/oauth2': 'http://localhost:8080',
+      '/login/oauth2': 'http://localhost:8080'
     }
   },
   build: {

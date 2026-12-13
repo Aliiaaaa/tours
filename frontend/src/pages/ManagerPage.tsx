@@ -27,7 +27,8 @@ export function ManagerPage() {
   const [user, setUser] = useState<CurrentUser | null | undefined>(undefined);
 
   useEffect(() => {
-    api.me().then(setUser).catch(() => setUser(null));
+    // Вошёл клиент сайта (роль CUSTOMER), а не менеджер — показываем форму входа менеджера
+    api.me().then((u) => setUser(u.roles.includes('ROLE_MANAGER') ? u : null)).catch(() => setUser(null));
   }, []);
 
   async function logout() {

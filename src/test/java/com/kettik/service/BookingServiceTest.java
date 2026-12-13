@@ -4,6 +4,7 @@ import com.kettik.dto.BookingResponse;
 import com.kettik.dto.CreateBookingRequest;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.Booking;
+import com.kettik.entity.Customer;
 import com.kettik.entity.BookingStatus;
 import com.kettik.entity.CancelReason;
 import com.kettik.entity.Country;
@@ -15,9 +16,11 @@ import com.kettik.exception.BookingException;
 import com.kettik.exception.NotFoundException;
 import com.kettik.repository.BookingRepository;
 import com.kettik.repository.TripDateRepository;
+import com.kettik.telegram.TelegramNotifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -32,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,6 +51,10 @@ class BookingServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
 
     @Mock
+    private TelegramNotifier notifier;
+    @Mock
+    private CustomerService customerService;
+    @Mock
     private BookingRepository bookingRepository;
     @Mock
     private TripDateRepository tripDateRepository;
@@ -56,7 +65,7 @@ class BookingServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(BISHKEK).toInstant(), BISHKEK);
-        bookingService = new BookingService(bookingRepository, tripDateRepository, clock);
+        bookingService = new BookingService(bookingRepository, tripDateRepository, clock, customerService, notifier);
         Organizer kettik = new Organizer("Kettik", "+996 555 000 000", "@kettik.kg");
         tour = new Tour(kettik, "Ала-Арча", Country.KG, TourKind.ONE_DAY, 1, 1100, null,
                 "Чуйская область", "Описание", List.of("Трансфер"));
@@ -176,22 +185,20 @@ class BookingServiceTest {
     }
 
     @Test
-    void findMine_returnsOnlyBookingsWithSamePhone() {
+    void create_withAccount_attachesBookingAndNotifies() {
         TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
-        Booking mine = new Booking(date, "Алия", "+996 555 123 456", 1, 1100);
-        Booking other = new Booking(date, "Бакыт", "+996 700 000 000", 1, 1100);
-        when(bookingRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(mine, other));
+        when(tripDateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(date));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        Customer customer = new Customer("Алия");
+        when(customerService.find(7L)).thenReturn(customer);
 
-        List<BookingResponse> result = bookingService.findMine(List.of(1L, 2L), "996555123456");
+        bookingService.create(new CreateBookingRequest(1L, "Алия", "+996 555 123 456", 2), 7L);
 
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).customerName()).isEqualTo("Алия");
-    }
-
-    @Test
-    void findMine_emptyPhone_returnsNothing() {
-        assertThat(bookingService.findMine(List.of(1L), " ")).isEmpty();
-        verify(bookingRepository, never()).findAllById(any());
+        ArgumentCaptor<Booking> saved = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(saved.capture());
+        assertThat(saved.getValue().getCustomer()).isSameAs(customer);
+        verify(customerService).rememberPhoneFromBooking(customer, "+996 555 123 456");
+        verify(notifier).notify(eq(customer), contains("создана"));
     }
 
     @Test

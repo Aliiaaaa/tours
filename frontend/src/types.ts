@@ -200,3 +200,39 @@ export interface ScheduleResult {
   created: string[];
   skipped: number;
 }
+
+// ---------- Аккаунт клиента ----------
+
+export interface Account {
+  id: number;
+  name: string | null;
+  phone: string | null;
+  /** true — номер подтверждён через Telegram */
+  phoneVerified: boolean;
+  email: string | null;
+  telegramLinked: boolean;
+  telegramUsername: string | null;
+  googleLinked: boolean;
+  notificationsEnabled: boolean;
+  favorites: number[];
+}
+
+export interface AuthProviders {
+  telegram: boolean;
+  /** username бота или null в режиме разработки */
+  telegramBot: string | null;
+  telegramDevMode: boolean;
+  google: boolean;
+}
+
+export interface TelegramStart {
+  token: string;
+  botUrl: string | null;
+  devMode: boolean;
+}
+
+export interface TelegramStatus {
+  status: 'WAITING' | 'CONFIRMED' | 'EXPIRED';
+  botOpened: boolean;
+  account: Account | null;
+}

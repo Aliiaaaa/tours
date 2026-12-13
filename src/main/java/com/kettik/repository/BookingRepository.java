@@ -22,5 +22,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     /** Есть ли хоть одна бронь на любой выезд тура (тогда тур нельзя удалить, только скрыть). */
     boolean existsByTripDate_Tour_Id(Long tourId);
 
+    /** Брони клиента с аккаунтом, новые сверху. */
+    List<Booking> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
+
+    /** Брони без аккаунта — их привязываем к клиенту, когда он подтвердит номер. */
+    List<Booking> findByCustomerIsNull();
+
     long countByTripDateIdAndStatusIn(Long tripDateId, Collection<BookingStatus> statuses);
 }

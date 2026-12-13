@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useGuest } from '../store/GuestContext';
+import { useAccount } from '../store/AccountContext';
 import { initialsOf } from '../lib/format';
 import { CabinetNav, UserBlock } from './CabinetNav';
 import { Icon } from './Icon';
@@ -16,11 +17,12 @@ const TOP_NAV = [
 const TOURS_SECTION = /^\/(tours\/|checkout|done)/;
 
 export function Header() {
-  const { name, favs, bookings } = useGuest();
+  const { favs } = useGuest();
+  const { account, requireLogin } = useAccount();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
-  const badge = favs.length + bookings.length;
+  const badge = favs.length;
 
   // Закрываем меню при переходе на другую страницу, по клику мимо и по Esc
   useEffect(() => {
@@ -68,7 +70,7 @@ export function Header() {
             aria-label="Личный кабинет"
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {initialsOf(name)}
+            {account ? initialsOf(account.name ?? '') : <Icon name="profile" size={18} />}
             {badge > 0 && <span className="avatar-badge">{badge}</span>}
           </button>
         </div>
@@ -76,6 +78,11 @@ export function Header() {
         {menuOpen && (
           <div className="menu">
             <div className="menu-user"><UserBlock /></div>
+            {account === null && (
+              <button type="button" className="btn btn-block menu-login" onClick={() => { setMenuOpen(false); requireLogin(); }}>
+                Войти
+              </button>
+            )}
             <CabinetNav onPick={() => setMenuOpen(false)} />
           </div>
         )}

@@ -1,6 +1,6 @@
 // Всё общение с бэкендом в одном месте.
 // Если сервер вернул ошибку, бросаем ApiError с понятным сообщением из ErrorResponse.
-import type { AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
+import type { Account, AuthProviders, TelegramStart, TelegramStatus, AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -77,9 +77,35 @@ export const api = {
   createBooking(booking: CreateBookingRequest) {
     return request<Booking>('POST', '/api/bookings', booking);
   },
-  /** Свои брони: номера броней + телефон, с которым бронировали */
-  getMyBookings(ids: number[], phone: string) {
-    return request<Booking[]>('GET', '/api/bookings/my?ids=' + ids.join(',') + '&phone=' + encodeURIComponent(phone));
+
+  // Вход клиента и профиль
+  authProviders() {
+    return request<AuthProviders>('GET', '/api/auth/customer/providers');
+  },
+  telegramStart() {
+    return request<TelegramStart>('POST', '/api/auth/customer/telegram/start');
+  },
+  telegramStatus(token: string) {
+    return request<TelegramStatus>('GET', '/api/auth/customer/telegram/status?token=' + encodeURIComponent(token));
+  },
+  /** Только режим разработки: бот не настроен, подтверждаем вход номером с сайта */
+  telegramDevConfirm(token: string, phone: string, name: string) {
+    return request<void>('POST', '/api/auth/customer/telegram/dev-confirm', { token, phone, name });
+  },
+  account() {
+    return request<Account>('GET', '/api/account/me');
+  },
+  updateAccount(patch: { name?: string; phone?: string; notificationsEnabled?: boolean }) {
+    return request<Account>('PATCH', '/api/account/me', patch);
+  },
+  accountBookings() {
+    return request<Booking[]>('GET', '/api/account/bookings');
+  },
+  mergeFavorites(tourIds: number[]) {
+    return request<number[]>('POST', '/api/account/favorites/merge', tourIds);
+  },
+  setFavorites(tourIds: number[]) {
+    return request<number[]>('PUT', '/api/account/favorites', tourIds);
   },
 
   /** ИИ-помощник: отправляем переписку, получаем ответ и подобранные туры */
