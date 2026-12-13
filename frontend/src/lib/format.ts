@@ -1,16 +1,34 @@
 // Помощники для красивого вывода: цены, даты, склонения.
-import type { BookingStatus, Country } from '../types';
+import type { BookingStatus, CancelReason, Country, TripStatus } from '../types';
 
 export const COUNTRY_LABEL: Record<Country, string> = { KG: 'Кыргызстан', KZ: 'Казахстан', UZ: 'Узбекистан' };
 
 export const STATUS_LABEL: Record<BookingStatus, string> = {
-  NEW: 'Новая', CONFIRMED: 'Подтверждена', PAID: 'Оплачена', CANCELLED: 'Отказ'
+  NEW: 'Новая', CONFIRMED: 'Подтверждена', PAID: 'Оплачена', CANCELLED: 'Отказ',
+  TRIP_CANCELLED: 'Выезд отменён', REFUNDED: 'Возврат'
 };
 
 /** Как статус видит клиент в «Истории броней» */
 export const CLIENT_STATUS_LABEL: Record<BookingStatus, string> = {
-  NEW: 'Ждёт подтверждения', CONFIRMED: 'Ждёт оплаты', PAID: 'Оплачено', CANCELLED: 'Отменено'
+  NEW: 'Ждёт подтверждения', CONFIRMED: 'Ждёт оплаты', PAID: 'Оплачено', CANCELLED: 'Отменено',
+  TRIP_CANCELLED: 'Выезд отменён', REFUNDED: 'Возврат оформлен'
 };
+
+export const TRIP_STATUS_LABEL: Record<TripStatus, string> = {
+  RECRUITING: 'Набор группы', CONFIRMED: 'Выезд подтверждён', CANCELLED: 'Отменён'
+};
+
+export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
+  WEATHER: 'погодные условия', LOW_DEMAND: 'недобор группы', OTHER: 'другая причина'
+};
+
+const peopleWord = (n: number) => plural(n, 'человек', 'человека', 'человек');
+/** Короткая подпись состояния выезда для клиента */
+export function tripStatusShort(status: TripStatus, peopleToGo: number): string {
+  if (status === 'CANCELLED') return 'выезд отменён';
+  if (status === 'CONFIRMED' || peopleToGo === 0) return '✓ выезд подтверждён';
+  return `набор: ещё ${peopleWord(peopleToGo)}`;
+}
 
 export function formatSom(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' сом';

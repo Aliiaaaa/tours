@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
-import { COUNTRY_LABEL, formatDay, formatSom, seatsWord, toIsoDate } from '../lib/format';
+import { COUNTRY_LABEL, formatDay, formatSom, seatsWord, toIsoDate, tripStatusShort } from '../lib/format';
 import { Icon } from '../components/Icon';
 import { Empty, ErrorBox, Loading } from '../components/States';
 
@@ -52,7 +52,9 @@ export function SchedulePage() {
                   <span className="row-title">{it.tourName}</span>
                   <span className="row-meta">
                     {COUNTRY_LABEL[it.country]} · {it.kind === 'ONE_DAY' ? '1 день' : 'многодневный'} ·{' '}
-                    {it.availableSeats > 0 ? `свободно ${seatsWord(it.availableSeats)}` : 'мест нет'}
+                    {it.status === 'CANCELLED'
+                      ? 'выезд отменён'
+                      : `${it.availableSeats > 0 ? `свободно ${seatsWord(it.availableSeats)}` : 'мест нет'} · ${tripStatusShort(it.status, it.peopleToGo)}`}
                   </span>
                 </span>
                 <span className="row-end">

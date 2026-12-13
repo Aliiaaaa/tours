@@ -2,7 +2,10 @@
 
 export type Country = 'KG' | 'KZ' | 'UZ';
 export type TourKind = 'ONE_DAY' | 'MULTI_DAY';
-export type BookingStatus = 'NEW' | 'CONFIRMED' | 'PAID' | 'CANCELLED';
+export type BookingStatus = 'NEW' | 'CONFIRMED' | 'PAID' | 'CANCELLED' | 'TRIP_CANCELLED' | 'REFUNDED';
+/** RECRUITING — набор группы, CONFIRMED — выезд точно будет, CANCELLED — отменён */
+export type TripStatus = 'RECRUITING' | 'CONFIRMED' | 'CANCELLED';
+export type CancelReason = 'WEATHER' | 'LOW_DEMAND' | 'OTHER';
 
 /** TourSummaryResponse — карточка в каталоге */
 export interface TourSummary {
@@ -25,6 +28,10 @@ export interface TripDate {
   departureDate: string;
   capacity: number;
   availableSeats: number;
+  status: TripStatus;
+  /** Сколько человек не хватает до минимума группы (0 — набрано) */
+  peopleToGo: number;
+  cancelReason: CancelReason | null;
 }
 
 /** TourDetailsResponse — страница тура */
@@ -42,6 +49,9 @@ export interface TourDetails {
   organizerName: string;
   organizerPhone: string | null;
   dates: TripDate[];
+  /** Гарантированный выезд — едет при любом наборе */
+  guaranteedDeparture: boolean;
+  minGroupSize: number;
 }
 
 /** ScheduleItemResponse — строка расписания */
@@ -53,6 +63,8 @@ export interface ScheduleItem {
   kind: TourKind;
   price: number | null;
   availableSeats: number;
+  status: TripStatus;
+  peopleToGo: number;
 }
 
 /** BookingResponse — бронь */
@@ -69,6 +81,11 @@ export interface Booking {
   status: BookingStatus;
   managerNote: string | null;
   createdAt: string;
+  tripStatus: TripStatus;
+  cancelReason: CancelReason | null;
+  cancelNote: string | null;
+  /** Была ли бронь оплачена до отмены выезда — тогда при возврате отдаём деньги */
+  paidBeforeTripCancel: boolean;
 }
 
 export interface CreateBookingRequest {
@@ -95,4 +112,29 @@ export interface AssistantResponse {
 export interface CurrentUser {
   username: string;
   roles: string[];
+}
+
+/** ManagerTripResponse — выезд в кабинете менеджера */
+export interface ManagerTrip {
+  tripDateId: number;
+  tourId: number;
+  tourName: string;
+  country: Country;
+  departureDate: string;
+  capacity: number;
+  bookedSeats: number;
+  minGroupSize: number;
+  guaranteedDeparture: boolean;
+  status: TripStatus;
+  cancelReason: CancelReason | null;
+  cancelNote: string | null;
+  activeBookings: number;
+  /** Минимум не набран, до выезда ≤ 5 дней — пора решить и предупредить клиентов */
+  needsDecision: boolean;
+  decisionDeadline: string | null;
+}
+
+export interface CancelTripResponse {
+  trip: ManagerTrip;
+  affectedBookings: Booking[];
 }

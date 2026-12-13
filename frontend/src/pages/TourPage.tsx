@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
-import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, seatsWord, toneFor } from '../lib/format';
+import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, plural, seatsWord, toneFor, tripStatusShort } from '../lib/format';
 import { useGuest } from '../store/GuestContext';
 import type { TourDetails } from '../types';
 import { Icon } from '../components/Icon';
@@ -52,6 +52,7 @@ function TourView({ tour }: { tour: TourDetails }) {
               </button>
             </div>
             {tour.place && <p className="place"><Icon name="pin" size={16} /> {tour.place}</p>}
+            <DepartureRule tour={tour} />
             {tour.description && <p className="desc">{tour.description}</p>}
           </div>
           {tour.included.length > 0 && (
@@ -98,6 +99,23 @@ function TourView({ tour }: { tour: TourDetails }) {
   );
 }
 
+/** Условия выезда: гарантированный или «под набор» */
+function DepartureRule({ tour }: { tour: TourDetails }) {
+  if (tour.guaranteedDeparture) {
+    return (
+      <p className="rule rule-ok">
+        <Icon name="check" size={16} /> Гарантированный выезд — едем при любом количестве участников
+      </p>
+    );
+  }
+  return (
+    <p className="rule">
+      Выезд при наборе группы от {plural(tour.minGroupSize, 'человека', 'человек', 'человек')}.
+      Если группа не наберётся, предупредим за 5 дней и предложим перенос или вернём 100%.
+    </p>
+  );
+}
+
 interface BookingBoxProps {
   tour: TourDetails;
   dateId: number | null;
@@ -127,14 +145,18 @@ function BookingBox({ tour, dateId, people, onDate, onPeople, onBuy }: BookingBo
         <div className="label" style={{ marginBottom: 8 }}>Дата выезда</div>
         <div className="dates">
           {tour.dates.map((d) => {
-            const sold = d.availableSeats === 0;
+            const cancelled = d.status === 'CANCELLED';
+            const sold = cancelled || d.availableSeats === 0;
             return (
-              <button key={d.id} type="button" className="date-btn" disabled={sold}
+              <button key={d.id} type="button" className={`date-btn ${cancelled ? 'cancelled' : ''}`} disabled={sold}
                 aria-pressed={d.id === dateId} onClick={() => onDate(d.id)}>
                 <span className="d">{formatDay(d.departureDate)}</span>
                 <span className={`s ${d.availableSeats <= 2 ? 'few' : ''}`}>
-                  {sold ? 'мест нет' : seatsWord(d.availableSeats)}
+                  {cancelled ? 'отменён' : sold ? 'мест нет' : seatsWord(d.availableSeats)}
                 </span>
+                {!sold && !tour.guaranteedDeparture && (
+                  <span className={`t ${d.status === 'CONFIRMED' ? 'ok' : ''}`}>{tripStatusShort(d.status, d.peopleToGo)}</span>
+                )}
               </button>
             );
           })}

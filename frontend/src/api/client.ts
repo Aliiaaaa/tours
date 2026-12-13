@@ -1,6 +1,6 @@
 // Всё общение с бэкендом в одном месте.
 // Если сервер вернул ошибку, бросаем ApiError с понятным сообщением из ErrorResponse.
-import type { AssistantResponse, Booking, CurrentUser, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
+import type { AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, ManagerTrip, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -103,5 +103,22 @@ export const api = {
   },
   updateBooking(id: number, status: BookingStatus, managerNote: string) {
     return request<Booking>('PATCH', '/api/manager/bookings/' + id, { status, managerNote });
+  },
+  /** Перенос брони с отменённого выезда на другую дату того же тура */
+  transferBooking(id: number, tripDateId: number) {
+    return request<Booking>('POST', `/api/manager/bookings/${id}/transfer`, { tripDateId });
+  },
+  /** Возврат 100% по брони с отменённого выезда */
+  refundBooking(id: number) {
+    return request<Booking>('POST', `/api/manager/bookings/${id}/refund`);
+  },
+  getTrips(days = 30) {
+    return request<ManagerTrip[]>('GET', '/api/manager/trips?days=' + days);
+  },
+  confirmTrip(id: number) {
+    return request<ManagerTrip>('POST', `/api/manager/trips/${id}/confirm`);
+  },
+  cancelTrip(id: number, reason: CancelReason, note: string) {
+    return request<CancelTripResponse>('POST', `/api/manager/trips/${id}/cancel`, { reason, note });
   }
 };
