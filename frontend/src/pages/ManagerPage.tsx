@@ -1,6 +1,6 @@
 // Кабинет менеджера: вход, заявки (воронка продаж), выезды. Админу – ещё вкладка «Туры».
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { CANCEL_REASON_LABEL, COUNTRY_LABEL, STATUS_LABEL, TRIP_STATUS_LABEL, bookingsWord, formatDateTime, formatDay, formatSom, onlyDigits } from '../lib/format';
@@ -121,7 +121,10 @@ function ManagerDashboard({ isAdmin, onUnauthorized }: { isAdmin: boolean; onUna
   const [filter, setFilter] = useState<BookingStatus | ''>('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [tab, setTab] = useState<'bookings' | 'trips' | 'tours'>('bookings');
+  // /manager?tour=5 – сразу открыть редактор тура (например, из предпросмотра)
+  const [params] = useSearchParams();
+  const openTourId = isAdmin && params.get('tour') ? Number(params.get('tour')) : undefined;
+  const [tab, setTab] = useState<'bookings' | 'trips' | 'tours'>(openTourId ? 'tours' : 'bookings');
 
   useEffect(() => {
     if (!toast) return;
@@ -164,9 +167,10 @@ function ManagerDashboard({ isAdmin, onUnauthorized }: { isAdmin: boolean; onUna
         </div>
 
         {tab === 'tours' && isAdmin ? (
-          <AdminToursPanel onError={handleError} onToast={(text) => setToast({ text })} />
+          <AdminToursPanel onError={handleError} onToast={(text) => setToast({ text })} initialTourId={openTourId} />
         ) : tab === 'trips' ? (
           <TripsPanel
+            isAdmin={isAdmin}
             onError={handleError}
             onToast={(text) => setToast({ text })}
             onBookingsChanged={reload}
@@ -531,7 +535,8 @@ function whatsappLink(b: Booking): string {
   return `https://wa.me/${onlyDigits(b.phone)}?text=${encodeURIComponent(text)}`;
 }
 
-function TripsPanel({ onError, onToast, onBookingsChanged }: {
+function TripsPanel({ isAdmin, onError, onToast, onBookingsChanged }: {
+  isAdmin: boolean;
   onError: (e: Error) => void; onToast: (text: string) => void; onBookingsChanged: () => void;
 }) {
   const { data: trips, error, loading, reload } = useAsync(() => api.getTrips(30), []);
@@ -615,6 +620,7 @@ function TripsPanel({ onError, onToast, onBookingsChanged }: {
                 <TripRow
                   key={t.tripDateId}
                   trip={t}
+                  canCancel={isAdmin}
                   cancelling={cancellingId === t.tripDateId}
                   onConfirm={() => confirm(t)}
                   onStartCancel={() => setCancellingId(t.tripDateId)}
@@ -636,8 +642,10 @@ function TripsPanel({ onError, onToast, onBookingsChanged }: {
   );
 }
 
-function TripRow({ trip: t, cancelling, onConfirm, onStartCancel, onStopCancel, onCancelled, onError }: {
+function TripRow({ trip: t, canCancel, cancelling, onConfirm, onStartCancel, onStopCancel, onCancelled, onError }: {
   trip: ManagerTrip;
+  /** Отменять выезд может только админ */
+  canCancel: boolean;
   cancelling: boolean;
   onConfirm: () => void;
   onStartCancel: () => void;
@@ -669,7 +677,12 @@ function TripRow({ trip: t, cancelling, onConfirm, onStartCancel, onStopCancel, 
         </td>
         <td style={{ whiteSpace: 'nowrap' }}>
           {t.status === 'RECRUITING' && <button type="button" className="btn btn-small" onClick={onConfirm}>Подтвердить</button>}{' '}
-          {!cancelled && !cancelling && <button type="button" className="btn btn-outline btn-small" onClick={onStartCancel}>Отменить</button>}
+          {!cancelled && !cancelling && canCancel && (
+            <button type="button" className="btn btn-danger-outline btn-small" onClick={onStartCancel}>Отменить</button>
+          )}
+          {!cancelled && !canCancel && t.needsDecision && (
+            <span className="muted small" style={{ display: 'block', whiteSpace: 'normal' }}>Отменить может только админ</span>
+          )}
         </td>
       </tr>
       {cancelling && (

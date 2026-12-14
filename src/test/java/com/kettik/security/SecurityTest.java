@@ -136,6 +136,20 @@ class SecurityTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void cancelTrip_asManager_isForbidden_onlyAdminCancels() throws Exception {
+        mvc.perform(post("/api/manager/trips/5/cancel").with(user("manager").roles("MANAGER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"LOW_DEMAND\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cancelTrip_asAdmin_isAllowed() throws Exception {
+        mvc.perform(post("/api/manager/trips/5/cancel").with(user("admin").roles("ADMIN", "MANAGER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"LOW_DEMAND\"}"))
+                .andExpect(status().isOk());
+    }
+
     // ---------- Админка туров — только для роли ADMIN ----------
 
     @Test

@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
+import { siteState } from './AdminTours';
 import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, seatsHint, toneFor } from '../lib/format';
 import { useGuest } from '../store/GuestContext';
 import { useAccount } from '../store/AccountContext';
-import type { TourDetails } from '../types';
+import type { AdminTour, TourDetails } from '../types';
 import { Icon } from '../components/Icon';
 import { Mountains } from '../components/Mountains';
 import { ErrorBox, Loading } from '../components/States';
@@ -29,15 +30,56 @@ export function TourPage() {
   // key={tour.id}: при переходе на другой тур выбранная дата и количество людей сбрасываются
   return (
     <>
-      {preview && (
-        <div className="preview-bar" role="status">
-          <strong>Предпросмотр – видите только вы</strong>
-          <span>Клиенты этот тур пока не видят. Купить здесь нельзя.</span>
-          <Link to="/manager" className="btn btn-small btn-light">Вернуться в админку</Link>
-        </div>
-      )}
+      {preview && <PreviewBar tourId={tour.id} />}
       <TourView key={tour.id} tour={tour} preview={preview} />
     </>
+  );
+}
+
+/**
+ * Полоска сверху в предпросмотре (видит только админ): опубликовать тур прямо отсюда
+ * или вернуться к редактированию.
+ */
+function PreviewBar({ tourId }: { tourId: number }) {
+  const { data: adminTour, error } = useAsync(() => api.admin.tour(tourId), [tourId]);
+  const [published, setPublished] = useState<AdminTour | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [publishError, setPublishError] = useState('');
+  const current = published ?? adminTour;
+  const state = current ? siteState(current) : null;
+
+  async function publish() {
+    setBusy(true);
+    setPublishError('');
+    try {
+      setPublished(await api.admin.publish(tourId));
+    } catch (e) {
+      setPublishError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="preview-bar" role="status">
+      {state === 'live' ? (
+        <span><strong>Тур опубликован</strong> – клиенты его видят.</span>
+      ) : state === 'noDates' ? (
+        <span><strong>Тур опубликован</strong>, но клиенты его не увидят, пока нет будущих дат – добавьте их в редакторе.</span>
+      ) : (
+        <span><strong>Предпросмотр – видите только вы.</strong> Клиенты этот тур пока не видят, купить здесь нельзя.</span>
+      )}
+      {(error || publishError) && <span className="preview-error">{publishError || 'Не удалось проверить тур – войдите как админ'}</span>}
+      <div className="preview-actions">
+        <Link to={`/manager?tour=${tourId}`} className="btn btn-small btn-light-outline">Вернуться к редактированию</Link>
+        {state === 'draft' && (
+          <button type="button" className="btn btn-small btn-light" disabled={busy} onClick={publish}>
+            {busy ? 'Публикуем…' : 'Опубликовать'}
+          </button>
+        )}
+        {state === 'live' && <Link to={`/tours/${tourId}`} className="btn btn-small btn-light">Открыть на сайте</Link>}
+      </div>
+    </div>
   );
 }
 
@@ -79,7 +121,8 @@ function TourView({ tour, preview = false }: { tour: TourDetails; preview?: bool
                   const sold = cancelled || d.availableSeats === 0;
                   return (
                     <button key={d.id} type="button" className={`date-btn ${cancelled ? 'cancelled' : ''}`} disabled={sold}
-                      aria-pressed={d.id === dateId} onClick={() => setDateId(d.id)}>
+                      aria-pressed={d.id === dateId}
+                      onClick={() => setDateId(d.id === dateId ? null : d.id)}>
                       <span className="d">{formatDay(d.departureDate)}</span>
                       <span className={`s ${d.availableSeats <= 3 ? 'few' : ''}`}>
                         {cancelled ? 'отменён' : seatsHint(d.availableSeats)}

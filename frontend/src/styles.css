@@ -613,3 +613,7 @@ tr:last-child td { border-bottom: 0; }
 /* Блок «Опубликовать» внизу редактора тура */
 .publish-zone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; border-color: #BFE3CC; background: #F3F8F5; }
 .publish-zone h2 { margin: 0 0 4px; }
+.preview-bar .preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.preview-bar .preview-error { color: #FCA5A5; }
+.btn.btn-light-outline { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.6); }
+.btn.btn-light-outline:hover { background: rgba(255,255,255,0.12); color: #fff; }

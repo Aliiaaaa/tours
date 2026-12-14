@@ -54,6 +54,8 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // Отменить выезд может только админ; менеджер видит метку «Нужно решение», но решает админ
+                        .requestMatchers(HttpMethod.POST, "/api/manager/trips/*/cancel").hasRole("ADMIN")
                         .requestMatchers("/api/manager/**").hasRole("MANAGER")
                         // Покупка и профиль — только после входа клиента (Telegram или Google)
                         .requestMatchers(HttpMethod.POST, "/api/bookings").hasRole("CUSTOMER")

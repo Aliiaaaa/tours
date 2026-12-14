@@ -12,9 +12,10 @@ interface Props {
 }
 
 /** Вкладка «Туры»: либо список, либо редактор выбранного (или нового) тура */
-export function AdminToursPanel({ onError, onToast }: Props) {
+export function AdminToursPanel({ onError, onToast, initialTourId }: Props & { initialTourId?: number }) {
   // undefined – список, 'new' – новый тур, число – редактируем тур с этим id
-  const [editing, setEditing] = useState<number | 'new' | undefined>(undefined);
+  // initialTourId – пришли из предпросмотра по кнопке «Вернуться к редактированию»
+  const [editing, setEditing] = useState<number | 'new' | undefined>(initialTourId);
   // Фильтры храним здесь, чтобы после редактирования тура вернуться к тому же списку
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
 
@@ -45,7 +46,7 @@ export function AdminToursPanel({ onError, onToast }: Props) {
 // ---------- Список туров ----------
 
 /** Как тур выглядит для клиентов. Правило то же, что на сервере: без будущих дат тур скрывается сам. */
-function siteState(t: AdminTour): 'draft' | 'live' | 'noDates' {
+export function siteState(t: AdminTour): 'draft' | 'live' | 'noDates' {
   if (!t.published) return 'draft';
   const today = toIsoDate(new Date());
   const hasUpcoming = t.dates.some((d) => d.departureDate >= today && d.status !== 'CANCELLED');
@@ -250,7 +251,7 @@ function TourEditor({ tourId, onBack, onCreated, onError, onToast }: EditorProps
             <span className={`chip ${SITE_CHIP[siteState(tour)][0]}`}>{SITE_CHIP[siteState(tour)][1]}</span>
             {siteState(tour) === 'live'
               ? <a href={`/tours/${tour.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small">На сайте ↗</a>
-              : <a href={`/tours/${tour.id}?preview=1`} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small">Предпросмотр ↗</a>}
+              : <a href={`/tours/${tour.id}?preview=1`} className="btn btn-outline btn-small">Предпросмотр</a>}
             {tour.published
               ? <button type="button" className="btn btn-outline btn-small" onClick={() => run(() => api.admin.unpublish(tour.id), 'Тур скрыт с сайта')}>Скрыть</button>
               : <button type="button" className="btn btn-small" onClick={() => run(() => api.admin.publish(tour.id), 'Тур опубликован')}>Опубликовать</button>}
@@ -320,7 +321,7 @@ function TourEditor({ tourId, onBack, onCreated, onError, onToast }: EditorProps
             <div className="editor-actions">
               {siteState(tour) === 'live'
                 ? <a href={`/tours/${tour.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline">На сайте ↗</a>
-                : <a href={`/tours/${tour.id}?preview=1`} target="_blank" rel="noopener noreferrer" className="btn btn-outline">Предпросмотр ↗</a>}
+                : <a href={`/tours/${tour.id}?preview=1`} className="btn btn-outline">Предпросмотр</a>}
               {tour.published
                 ? <button type="button" className="btn btn-outline" onClick={() => run(() => api.admin.unpublish(tour.id), 'Тур скрыт с сайта')}>Скрыть</button>
                 : <button type="button" className="btn" onClick={() => run(() => api.admin.publish(tour.id), 'Тур опубликован')}>Опубликовать</button>}
