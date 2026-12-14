@@ -1,5 +1,5 @@
 // Админка туров (роль ADMIN): список туров, редактор тура, фото, даты и расписание, публикация.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type TextareaHTMLAttributes } from 'react';
 import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { COUNTRY_LABEL, TRIP_STATUS_LABEL, formatDay, formatSom, kindLabel, toIsoDate, toneFor } from '../lib/format';
@@ -13,7 +13,7 @@ interface Props {
 
 /** Вкладка «Туры»: либо список, либо редактор выбранного (или нового) тура */
 export function AdminToursPanel({ onError, onToast }: Props) {
-  // undefined — список, 'new' — новый тур, число — редактируем тур с этим id
+  // undefined – список, 'new' – новый тур, число – редактируем тур с этим id
   const [editing, setEditing] = useState<number | 'new' | undefined>(undefined);
   // Фильтры храним здесь, чтобы после редактирования тура вернуться к тому же списку
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -29,7 +29,17 @@ export function AdminToursPanel({ onError, onToast }: Props) {
       />
     );
   }
-  return <ToursList filters={filters} onFilters={setFilters} onOpen={setEditing} onNew={() => setEditing('new')} />;
+  return (
+    <ToursList filters={filters} onFilters={setFilters} onOpen={setEditing} onNew={() => setEditing('new')}
+      onReminders={async () => {
+        try {
+          const { sent } = await api.admin.runReminders();
+          onToast(sent ? `Напоминания отправлены: ${sent}` : 'На завтра напоминать некому (или уже напомнили)');
+        } catch (e) {
+          onError(e as Error);
+        }
+      }} />
+  );
 }
 
 // ---------- Список туров ----------
@@ -60,8 +70,9 @@ const STATUS_FILTERS: [Filters['status'], string][] = [
   ['', 'Все'], ['published', 'На сайте'], ['noDates', 'Скрыты: нет дат'], ['draft', 'Черновики']
 ];
 
-function ToursList({ filters, onFilters, onOpen, onNew }: {
+function ToursList({ filters, onFilters, onOpen, onNew, onReminders }: {
   filters: Filters; onFilters: (f: Filters) => void; onOpen: (id: number) => void; onNew: () => void;
+  onReminders: () => void;
 }) {
   const { data: tours, error, loading } = useAsync(() => api.admin.tours(), []);
   const today = toIsoDate(new Date());
@@ -71,7 +82,7 @@ function ToursList({ filters, onFilters, onOpen, onNew }: {
   const upcomingOf = (t: AdminTour) => t.dates.filter((d) => d.departureDate >= today && d.status !== 'CANCELLED');
   const query = filters.query.trim().toLowerCase();
 
-  // Фильтры, кроме страны, — чтобы счётчики на вкладках стран показывали, сколько туров будет при клике
+  // Фильтры, кроме страны, – чтобы счётчики на вкладках стран показывали, сколько туров будет при клике
   const matchesRest = (t: AdminTour) =>
     (!query || t.name.toLowerCase().includes(query) || (t.place ?? '').toLowerCase().includes(query)) &&
     (filters.status === '' ||
@@ -87,9 +98,15 @@ function ToursList({ filters, onFilters, onOpen, onNew }: {
     <>
       <div className="between" style={{ flexWrap: 'wrap' }}>
         <h1 className="h-page">Туры</h1>
-        <button type="button" className="btn btn-small" onClick={onNew}>+ Новый тур</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-outline btn-small" onClick={onReminders}
+            title="Каждый день в 19:00 это происходит само. Кнопка – чтобы отправить сейчас">
+            Напомнить о завтрашних выездах
+          </button>
+          <button type="button" className="btn btn-small" onClick={onNew}>+ Новый тур</button>
+        </div>
       </div>
-      <p className="sublead">Новый тур сначала сохраняется черновиком — клиенты увидят его после публикации. Когда выезды заканчиваются, тур сам пропадает с сайта, а с новыми датами возвращается.</p>
+      <p className="sublead">Новый тур сначала сохраняется черновиком – клиенты увидят его после публикации. Когда выезды заканчиваются, тур сам пропадает с сайта, а с новыми датами возвращается.</p>
 
       {all.length > 0 && (
         <div className="admin-filters">
@@ -165,14 +182,16 @@ function ToursList({ filters, onFilters, onOpen, onNew }: {
 
 const EMPTY_FORM: TourForm = {
   name: '', country: 'KG', kind: 'ONE_DAY', durationDays: 1, price: null, oldPrice: null,
-  place: '', description: '', included: [], guaranteedDeparture: false, minGroupSize: 8
+  place: '', description: '', included: [], guaranteedDeparture: false, minGroupSize: 8,
+  meetingTime: null, meetingPoint: '', notIncluded: []
 };
 
 function toForm(t: AdminTour): TourForm {
   return {
     name: t.name, country: t.country, kind: t.kind, durationDays: t.durationDays, price: t.price, oldPrice: t.oldPrice,
     place: t.place ?? '', description: t.description ?? '', included: t.included,
-    guaranteedDeparture: t.guaranteedDeparture, minGroupSize: t.minGroupSize
+    guaranteedDeparture: t.guaranteedDeparture, minGroupSize: t.minGroupSize,
+    meetingTime: t.meetingTime ? t.meetingTime.slice(0, 5) : null, meetingPoint: t.meetingPoint ?? '', notIncluded: t.notIncluded
   };
 }
 
@@ -231,7 +250,7 @@ function TourEditor({ tourId, onBack, onCreated, onError, onToast }: EditorProps
             <span className={`chip ${SITE_CHIP[siteState(tour)][0]}`}>{SITE_CHIP[siteState(tour)][1]}</span>
             {siteState(tour) === 'live'
               ? <a href={`/tours/${tour.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small">На сайте ↗</a>
-              : null}
+              : <a href={`/tours/${tour.id}?preview=1`} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small">Предпросмотр ↗</a>}
             {tour.published
               ? <button type="button" className="btn btn-outline btn-small" onClick={() => run(() => api.admin.unpublish(tour.id), 'Тур скрыт с сайта')}>Скрыть</button>
               : <button type="button" className="btn btn-small" onClick={() => run(() => api.admin.publish(tour.id), 'Тур опубликован')}>Опубликовать</button>}
@@ -243,7 +262,7 @@ function TourEditor({ tourId, onBack, onCreated, onError, onToast }: EditorProps
       )}
       {tour && siteState(tour) === 'noDates' && (
         <p className="hint-box">
-          Выезды закончились, поэтому клиенты тур сейчас не видят. Добавьте новые даты ниже — и он сам вернётся на сайт.
+          Выезды закончились, поэтому клиенты тур сейчас не видят. Добавьте новые даты ниже – и он сам вернётся на сайт.
           Брони и история клиентов по этому туру сохранены.
         </p>
       )}
@@ -261,7 +280,7 @@ function TourEditor({ tourId, onBack, onCreated, onError, onToast }: EditorProps
                 onToast('Изменения сохранены');
               } else {
                 const created = await api.admin.create(form);
-                onToast('Черновик создан — теперь добавьте фото и даты');
+                onToast('Черновик создан – теперь добавьте фото и даты');
                 onCreated(created.id);
               }
             } catch (e) {
@@ -279,15 +298,40 @@ function TourEditor({ tourId, onBack, onCreated, onError, onToast }: EditorProps
           </section>
 
           <section className="editor-section">
+            <h2>Программа тура (PDF)</h2>
+            <ProgramPdfEditor tour={tour} onChange={setTour} onError={onError} onToast={onToast} />
+          </section>
+
+          <section className="editor-section">
             <h2>Даты выезда</h2>
             <DatesEditor tour={tour} onChange={setTour} onError={onError} onToast={onToast} />
+          </section>
+
+          {/* Внизу, после заполнения всего тура – посмотреть, как выглядит, и сразу опубликовать */}
+          <section className="editor-section publish-zone">
+            <div>
+              <h2>{tour.published ? 'Тур опубликован' : 'Всё заполнили?'}</h2>
+              <p className="muted small" style={{ margin: 0 }}>
+                {tour.published
+                  ? siteState(tour) === 'live' ? 'Клиенты видят этот тур на сайте.' : 'Тур опубликован, но клиенты его не видят: нет будущих дат.'
+                  : 'Посмотрите, как тур будет выглядеть на сайте, и опубликуйте его. До публикации клиенты тур не видят.'}
+              </p>
+            </div>
+            <div className="editor-actions">
+              {siteState(tour) === 'live'
+                ? <a href={`/tours/${tour.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline">На сайте ↗</a>
+                : <a href={`/tours/${tour.id}?preview=1`} target="_blank" rel="noopener noreferrer" className="btn btn-outline">Предпросмотр ↗</a>}
+              {tour.published
+                ? <button type="button" className="btn btn-outline" onClick={() => run(() => api.admin.unpublish(tour.id), 'Тур скрыт с сайта')}>Скрыть</button>
+                : <button type="button" className="btn" onClick={() => run(() => api.admin.publish(tour.id), 'Тур опубликован')}>Опубликовать</button>}
+            </div>
           </section>
 
           <section className="editor-section danger-zone">
             <h2>Удаление</h2>
             {tour.hasBookings ? (
               <p className="muted small" style={{ margin: 0 }}>
-                По этому туру были брони, поэтому удалить его нельзя — иначе потеряется история заявок.
+                По этому туру есть действующие или оплаченные брони, поэтому удалить его нельзя – иначе потеряется история заявок. Отменённые брони без оплаты не мешают удалению.
                 Чтобы убрать тур с сайта, нажмите «Скрыть».
               </p>
             ) : (
@@ -312,6 +356,7 @@ function DetailsForm({ initial, submitText, onSubmit }: {
 }) {
   const [form, setForm] = useState<TourForm>(initial);
   const [includedText, setIncludedText] = useState(initial.included.join('\n'));
+  const [notIncludedText, setNotIncludedText] = useState(initial.notIncluded.join('\n'));
   const [priceOnRequest, setPriceOnRequest] = useState(initial.price === null && initial.name !== '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -334,6 +379,7 @@ function DetailsForm({ initial, submitText, onSubmit }: {
       price: priceOnRequest ? null : form.price,
       oldPrice: priceOnRequest ? null : form.oldPrice,
       included: includedText.split('\n').map((s) => s.trim()).filter(Boolean),
+      notIncluded: notIncludedText.split('\n').map((s) => s.trim()).filter(Boolean),
       minGroupSize: form.guaranteedDeparture ? 1 : form.minGroupSize
     });
     setSaving(false);
@@ -390,26 +436,48 @@ function DetailsForm({ initial, submitText, onSubmit }: {
       </div>
       <label className="check">
         <input type="checkbox" checked={priceOnRequest} onChange={(e) => setPriceOnRequest(e.target.checked)} />
-        Цена по запросу — бронирование только через менеджера
+        Цена по запросу – бронирование только через менеджера
       </label>
 
       <div className="field">
         <label className="label" htmlFor="t-desc">Описание</label>
-        <textarea id="t-desc" rows={4} maxLength={2000} value={form.description} onChange={(e) => set('description', e.target.value)}
+        <AutoTextarea id="t-desc" rows={4} maxLength={2000} value={form.description} onChange={(e) => set('description', e.target.value)}
           placeholder="Что увидят, чем запомнится маршрут" />
       </div>
 
       <div className="field">
         <label className="label" htmlFor="t-inc">Что входит в стоимость</label>
-        <textarea id="t-inc" rows={4} value={includedText} onChange={(e) => setIncludedText(e.target.value)}
+        <AutoTextarea id="t-inc" rows={4} value={includedText} onChange={(e) => setIncludedText(e.target.value)}
           placeholder={'По одному пункту в строке, например:\nТрансфер\nПитание\nУслуги гида'} />
       </div>
+
+      <div className="field">
+        <label className="label" htmlFor="t-notinc">Что не входит в стоимость</label>
+        <AutoTextarea id="t-notinc" rows={3} value={notIncludedText} onChange={(e) => setNotIncludedText(e.target.value)}
+          placeholder={'По одному пункту в строке, например:\nЕда в дороге\nАренда снаряжения'} />
+      </div>
+
+      <div className="form-row">
+        <div className="field" style={{ flex: '0 1 160px' }}>
+          <label className="label" htmlFor="t-mtime">Время сбора</label>
+          <input id="t-mtime" type="time" value={form.meetingTime ?? ''}
+            onChange={(e) => set('meetingTime', e.target.value || null)} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="t-mpoint">Место сбора</label>
+          <input id="t-mpoint" value={form.meetingPoint} maxLength={200} onChange={(e) => set('meetingPoint', e.target.value)}
+            placeholder="Например: ЖД вокзал Бишкек-2, у главного входа" />
+        </div>
+      </div>
+      <p className="muted small" style={{ margin: '-6px 0 0' }}>
+        Попадёт в напоминание в Telegram накануне выезда. Можно не заполнять – тогда напишем, что детали пришлёт менеджер.
+      </p>
 
       <fieldset className="field rules">
         <legend className="label">Условия выезда</legend>
         <label className="check">
           <input type="radio" name="rules" checked={!form.guaranteedDeparture} onChange={() => set('guaranteedDeparture', false)} />
-          Под набор группы — выезд подтверждается, когда наберётся минимум
+          Под набор группы – выезд подтверждается, когда наберётся минимум
         </label>
         {!form.guaranteedDeparture && (
           <div className="field" style={{ maxWidth: 220, marginLeft: 26 }}>
@@ -419,7 +487,7 @@ function DetailsForm({ initial, submitText, onSubmit }: {
         )}
         <label className="check">
           <input type="radio" name="rules" checked={form.guaranteedDeparture} onChange={() => set('guaranteedDeparture', true)} />
-          Фиксированные даты — едем при любом наборе
+          Фиксированные даты – едем при любом наборе
         </label>
       </fieldset>
 
@@ -436,14 +504,21 @@ function PhotosEditor({ tour, onChange, onError, onToast }: {
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [smallPhotos, setSmallPhotos] = useState<Record<string, boolean>>({});
   const left = 10 - tour.photos.length;
 
   async function upload(files: FileList | null) {
     if (!files || files.length === 0) return;
     setUploading(true);
     try {
-      onChange(await api.admin.uploadPhotos(tour.id, Array.from(files)));
-      onToast(files.length === 1 ? 'Фото загружено' : `Загружено фото: ${files.length}`);
+      const list = Array.from(files);
+      const sizes = await Promise.all(list.map(imageWidth));
+      onChange(await api.admin.uploadPhotos(tour.id, list));
+      const smallCount = sizes.filter((w) => w !== null && w < SMALL_PHOTO_PX).length;
+      const done = list.length === 1 ? 'Фото загружено' : `Загружено фото: ${list.length}`;
+      onToast(smallCount === 0 ? done
+        : `${done}. ${smallCount === 1 ? 'Одно фото маленькое' : `Маленьких фото: ${smallCount}`} – на сайте будет `
+          + 'не очень чётким. Лучше найти оригинал от 1600 px в ширину');
     } catch (e) {
       onError(e as Error);
     } finally {
@@ -463,12 +538,21 @@ function PhotosEditor({ tour, onChange, onError, onToast }: {
 
   return (
     <>
-      <p className="muted small" style={{ marginTop: 0 }}>JPG, PNG или WebP, до 5 МБ, не больше 10 фото. Первое фото — обложка в каталоге.</p>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        JPG, PNG или WebP, до 20 МБ, не больше 10 фото. Первое фото – обложка в каталоге.
+        Загружайте оригиналы, хотя бы 1600 px в ширину: большие фото сайт сам уменьшит и повернёт.
+      </p>
       <div className="photo-grid">
         {tour.photos.map((photo, i) => (
           <figure key={photo.name} className="photo">
-            <img src={photo.url} alt="" />
+            <img src={photo.url} alt="" onLoad={(e) => {
+              const w = e.currentTarget.naturalWidth;
+              setSmallPhotos((prev) => ({ ...prev, [photo.name]: w < SMALL_PHOTO_PX }));
+            }} />
             {i === 0 && <span className="photo-badge">Обложка</span>}
+            {smallPhotos[photo.name] && (
+              <span className="photo-warn" title="Фото меньше 1200 px – на странице тура будет не очень чётким">Маленькое фото</span>
+            )}
             <figcaption>
               {i !== 0 && (
                 <button type="button" className="btn btn-outline btn-small"
@@ -491,6 +575,93 @@ function PhotosEditor({ tour, onChange, onError, onToast }: {
   );
 }
 
+/** Фото уже этой ширины на большом экране выглядит размытым. */
+const SMALL_PHOTO_PX = 1200;
+
+/** Ширина картинки до загрузки (null – браузер не смог прочитать, например редкий формат). */
+function imageWidth(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { resolve(img.naturalWidth); URL.revokeObjectURL(url); };
+    img.onerror = () => { resolve(null); URL.revokeObjectURL(url); };
+    img.src = url;
+  });
+}
+
+/** PDF с программой: клиенты раскрывают его прямо на странице тура или скачивают. */
+function ProgramPdfEditor({ tour, onChange, onError, onToast }: {
+  tour: AdminTour; onChange: (t: AdminTour) => void; onError: (e: Error) => void; onToast: (text: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  async function upload(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try {
+      onChange(await api.admin.uploadProgramPdf(tour.id, file));
+      onToast(tour.programPdf ? 'PDF заменён' : 'PDF загружен');
+    } catch (e) {
+      onError(e as Error);
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  }
+
+  async function remove() {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      onChange(await api.admin.deleteProgramPdf(tour.id));
+      onToast('PDF удалён');
+    } catch (e) {
+      onError(e as Error);
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  }
+
+  return (
+    <>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        Один файл PDF до 30 МБ. На странице тура его можно раскрыть или скачать. Новый файл заменит старый.
+      </p>
+      <div className="pdf-admin">
+        {tour.programPdf ? (
+          <>
+            <span className="pdf-badge" aria-hidden="true">PDF</span>
+            <a href={tour.programPdf} target="_blank" rel="noopener noreferrer">Открыть программу</a>
+            <span className="muted small">
+              {tour.programPages.length > 0
+                ? `На сайте видно страниц: ${tour.programPages.length}`
+                : 'Страницы не показываются на сайте – только кнопки «Открыть» и «Скачать». Загрузите PDF заново'}
+            </span>
+            <button type="button" className="btn btn-outline btn-small" disabled={busy} onClick={() => inputRef.current?.click()}>
+              {busy ? 'Загружаем…' : 'Заменить'}
+            </button>
+            <button type="button" className="btn btn-danger-outline btn-small" disabled={busy} onClick={remove}>
+              {confirmDelete ? 'Да, удалить' : 'Удалить'}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-outline btn-small" disabled={busy} onClick={() => inputRef.current?.click()}>
+            {busy ? 'Загружаем…' : '+ Загрузить PDF'}
+          </button>
+        )}
+      </div>
+      <input ref={inputRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => upload(e.target.files)} />
+    </>
+  );
+}
+
 // ---------- Даты и расписание ----------
 
 const DAYS: [DayOfWeek, string][] = [
@@ -504,8 +675,8 @@ function DatesEditor({ tour, onChange, onError, onToast }: {
   const inThreeWeeks = toIsoDate(new Date(Date.now() + 21 * 86400000));
   const defaultCapacity = tour.dates[0]?.capacity ?? 18;
 
-  const [mode, setMode] = useState<'one' | 'schedule'>(tour.kind === 'ONE_DAY' ? 'schedule' : 'one');
-  const [date, setDate] = useState(tomorrow);
+  const [mode, setMode] = useState<'pick' | 'schedule'>(tour.kind === 'ONE_DAY' ? 'schedule' : 'pick');
+  const [picked, setPicked] = useState<string[]>([]);
   const [from, setFrom] = useState(tomorrow);
   const [to, setTo] = useState(inThreeWeeks);
   const [days, setDays] = useState<DayOfWeek[]>(['SATURDAY', 'SUNDAY']);
@@ -516,9 +687,14 @@ function DatesEditor({ tour, onChange, onError, onToast }: {
     event.preventDefault();
     setSaving(true);
     try {
-      if (mode === 'one') {
-        onChange(await api.admin.addDate(tour.id, date, capacity));
-        onToast(`Добавлен выезд ${formatDay(date)}`);
+      if (mode === 'pick') {
+        if (picked.length === 0) throw new Error('Отметьте в календаре хотя бы одну дату');
+        const result = await api.admin.addDates(tour.id, picked, capacity);
+        onChange(await api.admin.tour(tour.id));
+        setPicked([]);
+        onToast(result.created.length === 1
+          ? `Добавлен выезд ${formatDay(result.created[0])}`
+          : `Добавлено выездов: ${result.created.length}${result.skipped ? `, уже были: ${result.skipped}` : ''}`);
       } else {
         if (days.length === 0) throw new Error('Выберите хотя бы один день недели');
         const result = await api.admin.addSchedule(tour.id, from, to, days, capacity);
@@ -544,7 +720,7 @@ function DatesEditor({ tour, onChange, onError, onToast }: {
   return (
     <>
       {tour.dates.length === 0
-        ? <p className="muted">Дат пока нет — добавьте их ниже, иначе тур нельзя будет забронировать на сайте.</p>
+        ? <p className="muted">Дат пока нет – добавьте их ниже, иначе тур нельзя будет забронировать на сайте.</p>
         : (
           <div className="table-wrap" style={{ marginTop: 0 }}>
             <table>
@@ -563,17 +739,27 @@ function DatesEditor({ tour, onChange, onError, onToast }: {
       <form className="dates-form" onSubmit={add}>
         <div className="segmented" role="group" aria-label="Как добавить">
           <button type="button" aria-pressed={mode === 'schedule'} onClick={() => setMode('schedule')}>По расписанию</button>
-          <button type="button" aria-pressed={mode === 'one'} onClick={() => setMode('one')}>Одна дата</button>
+          <button type="button" aria-pressed={mode === 'pick'} onClick={() => setMode('pick')}>Выбрать даты</button>
         </div>
 
-        {mode === 'one' ? (
-          <div className="form-row">
-            <div className="field">
-              <label className="label" htmlFor="d-date">Дата выезда</label>
-              <input id="d-date" type="date" min={toIsoDate(new Date())} value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
+        {mode === 'pick' ? (
+          <>
+            <p className="muted small" style={{ margin: 0 }}>
+              Нажмите на нужные дни – можно сразу несколько (например, 30 декабря и 1 января). Повторное нажатие снимает выбор.
+            </p>
+            <MultiDatePicker existing={tour.dates.map((d) => d.departureDate)} picked={picked} onChange={setPicked} />
+            {picked.length > 0 && (
+              <div className="picked-list">
+                {picked.map((d) => (
+                  <button key={d} type="button" className="pill" aria-label={`Убрать ${formatDay(d)}`}
+                    onClick={() => setPicked(picked.filter((x) => x !== d))}>
+                    {formatDay(d)} ×
+                  </button>
+                ))}
+              </div>
+            )}
             <CapacityField value={capacity} onChange={setCapacity} />
-          </div>
+          </>
         ) : (
           <>
             <div className="form-row">
@@ -598,10 +784,75 @@ function DatesEditor({ tour, onChange, onError, onToast }: {
             <p className="muted small" style={{ margin: 0 }}>Например: по субботам и воскресеньям на 3 недели вперёд. Даты, которые уже есть, пропустятся.</p>
           </>
         )}
-        <div><button type="submit" className="btn btn-small" disabled={saving}>{saving ? 'Добавляем…' : mode === 'one' ? 'Добавить дату' : 'Создать выезды'}</button></div>
+        <div><button type="submit" className="btn btn-small" disabled={saving}>{saving ? 'Добавляем…' : mode === 'pick'
+          ? (picked.length > 1 ? `Добавить даты (${picked.length})` : 'Добавить дату')
+          : 'Создать выезды'}</button></div>
       </form>
     </>
   );
+}
+
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const WEEK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+/** Календарь на месяц: отмечаем несколько дат. Прошедшие дни и даты, которые уже есть у тура, выбрать нельзя. */
+function MultiDatePicker({ existing, picked, onChange }: {
+  existing: string[]; picked: string[]; onChange: (dates: string[]) => void;
+}) {
+  const today = toIsoDate(new Date());
+  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const year = month.getFullYear();
+  const m = month.getMonth();
+  const firstWeekday = (new Date(year, m, 1).getDay() + 6) % 7; // понедельник = 0
+  const daysInMonth = new Date(year, m + 1, 0).getDate();
+  const cells: (string | null)[] = [
+    ...Array<null>(firstWeekday).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, i) => toIsoDate(new Date(year, m, i + 1)))
+  ];
+  const isCurrentMonth = year === new Date().getFullYear() && m === new Date().getMonth();
+
+  function toggle(day: string) {
+    onChange(picked.includes(day) ? picked.filter((d) => d !== day) : [...picked, day].sort());
+  }
+
+  return (
+    <div className="mdp">
+      <div className="mdp-head">
+        <button type="button" className="mdp-nav" aria-label="Предыдущий месяц" disabled={isCurrentMonth}
+          onClick={() => setMonth(new Date(year, m - 1, 1))}>‹</button>
+        <strong>{MONTHS[m]} {year}</strong>
+        <button type="button" className="mdp-nav" aria-label="Следующий месяц" onClick={() => setMonth(new Date(year, m + 1, 1))}>›</button>
+      </div>
+      <div className="mdp-grid">
+        {WEEK.map((w) => <span key={w} className="mdp-week">{w}</span>)}
+        {cells.map((day, i) => {
+          if (!day) return <span key={`e${i}`} />;
+          const has = existing.includes(day);
+          const past = day < today;
+          const on = picked.includes(day);
+          return (
+            <button key={day} type="button" className={`mdp-day${has ? ' has' : ''}`} aria-pressed={on}
+              disabled={past || has} title={has ? 'Этот выезд уже есть' : undefined} onClick={() => toggle(day)}>
+              {Number(day.slice(8))}
+            </button>
+          );
+        })}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}><span className="mdp-dot" aria-hidden="true" /> – выезд уже есть</p>
+    </div>
+  );
+}
+
+/** Поле для длинного текста, которое само растёт по высоте – весь текст видно без прокрутки. */
+function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [props.value]);
+  return <textarea ref={ref} {...props} className={`auto-grow ${props.className ?? ''}`} />;
 }
 
 function CapacityField({ value, onChange }: { value: number; onChange: (n: number) => void }) {
@@ -636,7 +887,7 @@ function DateRow({ date: d, onCapacity, onDelete }: {
       <td><span className={`chip chip-trip-${d.status}`}>{TRIP_STATUS_LABEL[d.status]}</span></td>
       <td>
         {d.hasBookings
-          ? <span className="muted small" title="Есть брони — отмените выезд во вкладке «Выезды»">есть брони</span>
+          ? <span className="muted small" title="Есть брони – отмените выезд во вкладке «Выезды»">есть брони</span>
           : <button type="button" className="btn btn-link" onClick={onDelete}>Удалить</button>}
       </td>
     </tr>
@@ -652,7 +903,7 @@ function NumberInput({ id, value, min, max, onChange, ...rest }: {
 }) {
   const [text, setText] = useState(String(value));
 
-  // Значение поменяли снаружи (например, сохранили тур) — показываем новое
+  // Значение поменяли снаружи (например, сохранили тур) – показываем новое
   useEffect(() => {
     if (Number(text) !== value) setText(String(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps

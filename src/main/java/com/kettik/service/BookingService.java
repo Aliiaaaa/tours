@@ -6,6 +6,7 @@ import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.Booking;
 import com.kettik.entity.BookingStatus;
 import com.kettik.entity.Customer;
+import com.kettik.entity.PaymentPlan;
 import com.kettik.entity.Tour;
 import com.kettik.entity.TripDate;
 import com.kettik.exception.BookingException;
@@ -33,7 +34,9 @@ import java.util.Objects;
  *  5. отменённую бронь нельзя «оживить» — нужно создать новую;
  *  6. на отменённый выезд забронировать нельзя;
  *  7. если турфирма отменила выезд — бронь можно только перенести на другую дату того же тура
- *     или оформить возврат 100%.
+ *     или оформить возврат 100%;
+ *  8. оплата: полная или предоплата (только многодневные); без оплаты бронь держится 2 дня (см. BookingPolicy);
+ *  9. клиент сам: отменяет неоплаченную бронь, отказывается с возвратом за 7+ дней, переносит за 3+ дня.
  */
 @Service
 @Transactional(readOnly = true)
@@ -46,17 +49,20 @@ public class BookingService {
     private final Clock clock;
     private final CustomerService customerService;
     private final TelegramNotifier notifier;
+    private final BookingPolicy policy;
 
     public BookingService(BookingRepository bookingRepository,
                           TripDateRepository tripDateRepository,
                           Clock clock,
                           CustomerService customerService,
-                          TelegramNotifier notifier) {
+                          TelegramNotifier notifier,
+                          BookingPolicy policy) {
         this.bookingRepository = bookingRepository;
         this.tripDateRepository = tripDateRepository;
         this.clock = clock;
         this.customerService = customerService;
         this.notifier = notifier;
+        this.policy = policy;
     }
 
     /** Бронь без аккаунта (используется в тестах и для старых сценариев). */
@@ -85,6 +91,10 @@ public class BookingService {
         if (!tour.hasPrice()) {
             throw new BookingException("Цена этого тура по запросу — напишите менеджеру в WhatsApp");
         }
+        PaymentPlan plan = request.paymentPlan() == null ? PaymentPlan.FULL : request.paymentPlan();
+        if (plan == PaymentPlan.PREPAYMENT && !policy.prepaymentAllowed(tour)) {
+            throw new IllegalArgumentException("Предоплата доступна только для многодневных туров");
+        }
         int available = tripDate.getAvailableSeats();
         if (request.people() > available) {
             String message = available == 0
@@ -100,18 +110,20 @@ public class BookingService {
                 request.phone().trim(),
                 request.people(),
                 tour.getPrice());
+        // Без оплаты бронь держится 2 дня (но не дольше начала дня выезда), потом сгорит — см. expireUnpaid()
+        booking.setPaymentTerms(plan, policy.paymentDeadline(clock.instant(), tripDate.getDepartureDate()));
         Booking saved = bookingRepository.save(booking);
         if (customerId != null) {
             Customer customer = customerService.find(customerId);
             saved.attachTo(customer);
             customerService.rememberPhoneFromBooking(customer, request.phone());
-            notifier.notify(customer, ClientMessages.bookingCreated(saved));
+            notifier.notify(customer, ClientMessages.bookingCreated(saved, policy.minimumPayment(saved)));
         }
-        return DtoMapper.toResponse(saved);
+        return toResponse(saved);
     }
 
     public BookingResponse get(Long bookingId) {
-        return DtoMapper.toResponse(findBooking(bookingId));
+        return toResponse(findBooking(bookingId));
     }
 
     /** Список броней для менеджера. status = null — все брони. */
@@ -119,7 +131,7 @@ public class BookingService {
         List<Booking> bookings = status == null
                 ? bookingRepository.findAllByOrderByCreatedAtDesc()
                 : bookingRepository.findByStatusOrderByCreatedAtDesc(status);
-        return bookings.stream().map(DtoMapper::toResponse).toList();
+        return bookings.stream().map(this::toResponse).toList();
     }
 
     @Transactional
@@ -127,11 +139,14 @@ public class BookingService {
         Booking booking = findBooking(bookingId);
         BookingStatus newStatus = request.status();
 
-        if (booking.getStatus() == BookingStatus.TRIP_CANCELLED || booking.getStatus() == BookingStatus.REFUNDED) {
-            throw new BookingException("Выезд по этой брони отменён — используйте перенос или возврат");
+        if (booking.getStatus() == BookingStatus.TRIP_CANCELLED || booking.getStatus() == BookingStatus.REFUNDED
+                || booking.getStatus() == BookingStatus.REFUND_REQUESTED) {
+            throw new BookingException("По этой брони нужен перенос или возврат — статус вручную не меняется");
         }
-        if (newStatus == BookingStatus.TRIP_CANCELLED || newStatus == BookingStatus.REFUNDED) {
-            throw new IllegalArgumentException("Этот статус ставится только через отмену выезда");
+        if (newStatus == BookingStatus.TRIP_CANCELLED || newStatus == BookingStatus.REFUNDED
+                || newStatus == BookingStatus.REFUND_REQUESTED || newStatus == BookingStatus.EXPIRED
+                || newStatus == BookingStatus.PREPAID) {
+            throw new IllegalArgumentException("Этот статус ставится автоматически (оплата, отмена выезда, возврат)");
         }
         if (booking.isCancelled() && newStatus != BookingStatus.CANCELLED) {
             throw new BookingException("Отменённую бронь нельзя восстановить — создайте новую");
@@ -142,11 +157,15 @@ public class BookingService {
             tripDate.releaseSeats(booking.getPeople());
         }
 
-        booking.setStatus(newStatus);
+        if (newStatus == BookingStatus.PAID && booking.getStatus() != BookingStatus.PAID) {
+            booking.markFullyPaid(); // «Оплачено» вручную = вся сумма получена
+        } else {
+            booking.setStatus(newStatus);
+        }
         if (request.managerNote() != null) {
             booking.setManagerNote(request.managerNote().trim());
         }
-        return DtoMapper.toResponse(booking);
+        return toResponse(booking);
     }
 
     /**
@@ -180,22 +199,159 @@ public class BookingService {
         booking.transferTo(newDate);
         booking.setManagerNote(appendNote(booking.getManagerNote(),
                 "Перенесено с " + oldDate.getDepartureDate().format(DAY) + " (выезд отменён)"));
-        return DtoMapper.toResponse(booking);
+        return toResponse(booking);
     }
 
-    /** Возврат 100% после отмены выезда турфирмой. */
+    /** Возврат денег: после отмены выезда турфирмой или когда клиент вовремя отказался от оплаченной брони. */
     @Transactional
     public BookingResponse refund(Long bookingId) {
         Booking booking = findBooking(bookingId);
-        if (booking.getStatus() != BookingStatus.TRIP_CANCELLED) {
-            throw new BookingException("Возврат оформляется только по брони с отменённого выезда");
+        if (booking.getStatus() != BookingStatus.TRIP_CANCELLED && booking.getStatus() != BookingStatus.REFUND_REQUESTED) {
+            throw new BookingException("Возврат оформляется по брони с отменённого выезда или по запросу клиента");
         }
+        int amount = booking.refundAmount();
+        boolean tripCancelled = booking.getStatus() == BookingStatus.TRIP_CANCELLED;
         booking.markRefunded();
-        String note = booking.wasPaidBeforeTripCancel()
-                ? "Возврат 100%: " + booking.getTotalPrice() + " сом"
-                : "Бронь закрыта, оплаты не было";
+        String note = amount == 0 ? "Бронь закрыта, оплаты не было"
+                : (tripCancelled ? "Возврат 100%: " : "Возврат: ") + amount + " сом";
         booking.setManagerNote(appendNote(booking.getManagerNote(), note));
-        return DtoMapper.toResponse(booking);
+        if (amount > 0) notifier.notify(booking.getCustomer(), ClientMessages.refunded(booking, amount));
+        return toResponse(booking);
+    }
+
+    // ---------- Оплата ----------
+
+    /** Менеджер получил деньги: предоплату или доплату. Сумма копится; набралась вся — «Оплачено». */
+    @Transactional
+    public BookingResponse recordPayment(Long bookingId, int amount) {
+        Booking booking = findBooking(bookingId);
+        if (!booking.isActive()) {
+            throw new BookingException("Оплату можно записать только по действующей брони");
+        }
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Сумма должна быть больше нуля");
+        }
+        int left = booking.getTotalPrice() - booking.getPaidAmount();
+        if (amount > left) {
+            throw new IllegalArgumentException("Это больше, чем осталось оплатить: " + left + " сом");
+        }
+        booking.recordPayment(amount, policy.minimumPayment(booking));
+        booking.setManagerNote(appendNote(booking.getManagerNote(),
+                "Получено " + amount + " сом (" + LocalDate.now(clock).format(DAY) + ")"));
+        notifier.notify(booking.getCustomer(), ClientMessages.paymentReceived(booking, amount));
+        return toResponse(booking);
+    }
+
+    /**
+     * Брони без оплаты, у которых прошёл срок (2 дня), отменяются сами: места возвращаются в продажу,
+     * клиенту приходит сообщение. Вызывается по расписанию (PaymentDeadlineJob). Возвращает, сколько отменили.
+     */
+    @Transactional
+    public int expireUnpaid() {
+        int expired = 0;
+        List<Booking> overdue = bookingRepository.findByStatusInAndPaymentDeadlineBefore(
+                List.of(BookingStatus.NEW, BookingStatus.CONFIRMED), clock.instant());
+        for (Booking booking : overdue) {
+            if (booking.getPaidAmount() >= policy.minimumPayment(booking)) continue;
+            lockDate(booking.getTripDate().getId()).releaseSeats(booking.getPeople());
+            booking.markExpired();
+            booking.setManagerNote(appendNote(booking.getManagerNote(), "Отменена автоматически: не оплачена вовремя"));
+            notifier.notify(booking.getCustomer(), ClientMessages.bookingExpired(booking));
+            expired++;
+        }
+        return expired;
+    }
+
+    // ---------- Действия клиента со своей бронью ----------
+
+    /** Брони клиента с правилами: что он может сделать сам. */
+    public List<BookingResponse> clientBookings(Long customerId) {
+        return bookingRepository.findByCustomerIdOrderByCreatedAtDesc(customerId).stream().map(this::toResponse).toList();
+    }
+
+    /**
+     * Клиент отменяет бронь. Не оплачена — отменяем сразу. Оплачена и до выезда 7+ дней — отказ с возвратом:
+     * места освобождаются, менеджер возвращает деньги. Позже — нельзя (только перенос до 3 дней).
+     */
+    @Transactional
+    public BookingResponse clientCancel(Long customerId, Long bookingId) {
+        Booking booking = findClientBooking(customerId, bookingId);
+        BookingPolicy.ClientActions actions = policy.actions(booking);
+        if (actions.canCancel()) {
+            lockDate(booking.getTripDate().getId()).releaseSeats(booking.getPeople());
+            booking.setStatus(BookingStatus.CANCELLED);
+            booking.setManagerNote(appendNote(booking.getManagerNote(), "Клиент отменил бронь на сайте"));
+            notifier.notify(booking.getCustomer(), ClientMessages.cancelledByClient(booking));
+        } else if (actions.canRequestRefund()) {
+            lockDate(booking.getTripDate().getId()).releaseSeats(booking.getPeople());
+            booking.requestRefund();
+            booking.setManagerNote(appendNote(booking.getManagerNote(),
+                    "Клиент отказался на сайте — вернуть " + booking.refundAmount() + " сом"));
+            notifier.notify(booking.getCustomer(), ClientMessages.refundRequested(booking, booking.refundAmount()));
+        } else if (booking.isActive() && actions.canTransfer()) {
+            throw new BookingException("Вернуть деньги можно не позже чем за " + policy.refundDays()
+                    + " дней до выезда. Сейчас бронь можно только перенести на другую дату");
+        } else {
+            throw new BookingException("До выезда меньше " + policy.transferDays()
+                    + " дней — отменить или перенести бронь уже нельзя");
+        }
+        return toResponse(booking);
+    }
+
+    /** Клиент переносит бронь на другую дату того же тура (не позже чем за 3 дня до выезда). Оплата сохраняется. */
+    @Transactional
+    public BookingResponse clientTransfer(Long customerId, Long bookingId, Long newTripDateId) {
+        Booking booking = findClientBooking(customerId, bookingId);
+        if (!policy.actions(booking).canTransfer()) {
+            throw new BookingException("Перенести можно не позже чем за " + policy.transferDays() + " дня до выезда");
+        }
+        TripDate oldDate = booking.getTripDate();
+        if (Objects.equals(oldDate.getId(), newTripDateId)) {
+            throw new IllegalArgumentException("Выберите другую дату");
+        }
+        // Блокируем обе даты в одном порядке (по id), чтобы два одновременных переноса не заблокировали друг друга
+        TripDate first = lockDate(Math.min(oldDate.getId(), newTripDateId));
+        TripDate second = lockDate(Math.max(oldDate.getId(), newTripDateId));
+        TripDate newDate = first.getId().equals(newTripDateId) ? first : second;
+        TripDate lockedOld = first.getId().equals(newTripDateId) ? second : first;
+
+        if (!Objects.equals(newDate.getTour().getId(), oldDate.getTour().getId())) {
+            throw new BookingException("Перенести можно только на другую дату этого же тура");
+        }
+        if (newDate.isCancelled()) {
+            throw new BookingException("Этот выезд отменён — выберите другую дату");
+        }
+        if (!newDate.getDepartureDate().isAfter(LocalDate.now(clock))) {
+            throw new BookingException("Выберите дату не раньше завтрашней");
+        }
+        if (booking.getPeople() > newDate.getAvailableSeats()) {
+            throw new BookingException("На эту дату не хватает мест — выберите другую");
+        }
+        lockedOld.releaseSeats(booking.getPeople());
+        newDate.reserveSeats(booking.getPeople());
+        booking.moveTo(newDate);
+        booking.setManagerNote(appendNote(booking.getManagerNote(),
+                "Клиент перенёс с " + oldDate.getDepartureDate().format(DAY) + " на " + newDate.getDepartureDate().format(DAY)));
+        notifier.notify(booking.getCustomer(), ClientMessages.transferredByClient(booking));
+        return toResponse(booking);
+    }
+
+    private Booking findClientBooking(Long customerId, Long bookingId) {
+        Booking booking = findBooking(bookingId);
+        // Чужая бронь — отвечаем «не найдена», чтобы не подсказывать, что такая бронь существует
+        if (booking.getCustomer() == null || !booking.getCustomer().getId().equals(customerId)) {
+            throw new NotFoundException("Бронь с id " + bookingId + " не найдена");
+        }
+        return booking;
+    }
+
+    private TripDate lockDate(Long tripDateId) {
+        return tripDateRepository.findByIdForUpdate(tripDateId)
+                .orElseThrow(() -> new NotFoundException("Дата выезда не найдена"));
+    }
+
+    private BookingResponse toResponse(Booking booking) {
+        return DtoMapper.toResponse(booking, policy);
     }
 
     private static String appendNote(String current, String addition) {

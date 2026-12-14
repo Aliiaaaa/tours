@@ -1,4 +1,4 @@
-// Кабинет менеджера: вход, заявки (воронка продаж), выезды. Админу — ещё вкладка «Туры».
+// Кабинет менеджера: вход, заявки (воронка продаж), выезды. Админу – ещё вкладка «Туры».
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
@@ -10,8 +10,9 @@ import { AdminToursPanel } from './AdminTours';
 
 /** Статусы, которые менеджер ставит вручную */
 const STATUSES: BookingStatus[] = ['NEW', 'CONFIRMED', 'PAID', 'CANCELLED'];
-/** Для фильтра — ещё и статусы после отмены выезда */
-const FILTER_STATUSES: BookingStatus[] = [...STATUSES, 'TRIP_CANCELLED', 'REFUNDED'];
+/** Для фильтра – ещё и статусы после отмены выезда */
+const FILTER_STATUSES: BookingStatus[] = ['NEW', 'CONFIRMED', 'PREPAID', 'PAID', 'REFUND_REQUESTED', 'CANCELLED', 'EXPIRED',
+  'TRIP_CANCELLED', 'REFUNDED'];
 
 interface Toast {
   text: string;
@@ -20,14 +21,14 @@ interface Toast {
 
 /**
  * Страница менеджера: сначала узнаём, вошёл ли он (GET /api/auth/me).
- * Не вошёл — показываем форму входа, вошёл — заявки.
+ * Не вошёл – показываем форму входа, вошёл – заявки.
  */
 export function ManagerPage() {
-  // undefined — ещё проверяем, null — не вошёл
+  // undefined – ещё проверяем, null – не вошёл
   const [user, setUser] = useState<CurrentUser | null | undefined>(undefined);
 
   useEffect(() => {
-    // Вошёл клиент сайта (роль CUSTOMER), а не менеджер — показываем форму входа менеджера
+    // Вошёл клиент сайта (роль CUSTOMER), а не менеджер – показываем форму входа менеджера
     api.me().then((u) => setUser(u.roles.includes('ROLE_MANAGER') ? u : null)).catch(() => setUser(null));
   }, []);
 
@@ -128,7 +129,7 @@ function ManagerDashboard({ isAdmin, onUnauthorized }: { isAdmin: boolean; onUna
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Сессия истекла (или менеджер вышел в другой вкладке) — возвращаем на форму входа
+  // Сессия истекла (или менеджер вышел в другой вкладке) – возвращаем на форму входа
   useEffect(() => {
     if (error instanceof ApiError && error.status === 401) onUnauthorized();
   }, [error, onUnauthorized]);
@@ -141,7 +142,9 @@ function ManagerDashboard({ isAdmin, onUnauthorized }: { isAdmin: boolean; onUna
   const all = data ?? [];
   const rows = filter ? all.filter((b) => b.status === filter) : all;
   const count = (s: BookingStatus) => all.filter((b) => b.status === s).length;
-  const revenue = all.filter((b) => b.status === 'PAID').reduce((sum, b) => sum + b.totalPrice, 0);
+  // Выручка – сколько реально получили (предоплаты тоже), без возвращённых денег
+  const revenue = all.filter((b) => b.status === 'PAID' || b.status === 'PREPAID')
+    .reduce((sum, b) => sum + (b.paidAmount || (b.status === 'PAID' ? b.totalPrice : 0)), 0);
 
   return (
     <>
@@ -179,9 +182,11 @@ function ManagerDashboard({ isAdmin, onUnauthorized }: { isAdmin: boolean; onUna
         <div className="stats">
           <Stat label="Новые" value={count('NEW')} />
           <Stat label="Подтверждены" value={count('CONFIRMED')} />
+          <Stat label="Предоплата" value={count('PREPAID')} />
           <Stat label="Оплачены" value={count('PAID')} />
-          <Stat label="Отказы" value={count('CANCELLED')} />
-          <Stat label="Нужен перенос или возврат" value={count('TRIP_CANCELLED')} warn={count('TRIP_CANCELLED') > 0} />
+          <Stat label="Отказы и неоплаченные" value={count('CANCELLED') + count('EXPIRED')} />
+          <Stat label="Нужен перенос или возврат" value={count('TRIP_CANCELLED') + count('REFUND_REQUESTED')}
+            warn={count('TRIP_CANCELLED') + count('REFUND_REQUESTED') > 0} />
           <Stat label="Выручка (оплачено)" value={formatSom(revenue)} />
         </div>
 
@@ -264,7 +269,17 @@ function BookingRow({ booking: b, editing, onEdit, onCancelEdit, onSaved, onErro
         </td>
         <td>{b.tourName}<br /><span className="muted">{formatDay(b.departureDate)}</span></td>
         <td>{b.people}</td>
-        <td style={{ whiteSpace: 'nowrap' }}>{formatSom(b.totalPrice)}</td>
+        <td style={{ whiteSpace: 'nowrap' }}>
+          {formatSom(b.totalPrice)}
+          {b.paidAmount > 0 && b.paidAmount < b.totalPrice && (
+            <span className="small" style={{ display: 'block', color: 'var(--ok)' }}>оплачено {formatSom(b.paidAmount)}</span>
+          )}
+          {(b.status === 'NEW' || b.status === 'CONFIRMED') && b.paymentDeadline && (
+            <span className="small" style={{ display: 'block', color: 'var(--warn)' }} title="Без оплаты бронь отменится сама">
+              {b.paymentPlan === 'PREPAYMENT' ? 'предоплата' : 'оплата'} до {formatDateTime(b.paymentDeadline)}
+            </span>
+          )}
+        </td>
         <td><span className={`chip chip-${b.status}`}>{STATUS_LABEL[b.status]}</span></td>
         <td className="muted">
           {b.status === 'TRIP_CANCELLED' && (
@@ -273,14 +288,19 @@ function BookingRow({ booking: b, editing, onEdit, onCancelEdit, onSaved, onErro
               {b.paidBeforeTripCancel ? ' · была оплата' : ''}
             </span>
           )}
-          {b.managerNote || (b.status === 'TRIP_CANCELLED' ? '' : '—')}
+          {b.managerNote || (b.status === 'TRIP_CANCELLED' ? '' : '–')}
         </td>
         <td>
-          {!editing && (b.status === 'NEW' || b.status === 'CONFIRMED' || b.status === 'PAID') && (
-            <button type="button" className="btn btn-outline btn-small" onClick={onEdit}>Изменить</button>
+          {!editing && (b.status === 'NEW' || b.status === 'CONFIRMED' || b.status === 'PREPAID' || b.status === 'PAID') && (
+            <button type="button" className="btn btn-outline btn-small" onClick={onEdit}>
+              {b.status === 'PAID' ? 'Изменить' : 'Оплата / статус'}
+            </button>
           )}
           {!editing && b.status === 'TRIP_CANCELLED' && (
             <button type="button" className="btn btn-small" onClick={onEdit}>Перенос / возврат</button>
+          )}
+          {!editing && b.status === 'REFUND_REQUESTED' && (
+            <button type="button" className="btn btn-small" onClick={onEdit}>Оформить возврат</button>
           )}
         </td>
       </tr>
@@ -289,11 +309,92 @@ function BookingRow({ booking: b, editing, onEdit, onCancelEdit, onSaved, onErro
           <td colSpan={9}>
             {b.status === 'TRIP_CANCELLED'
               ? <ResolveForm booking={b} onCancel={onCancelEdit} onSaved={onSaved} onError={onError} />
-              : <EditForm booking={b} onCancel={onCancelEdit} onSaved={onSaved} onError={onError} />}
+              : b.status === 'REFUND_REQUESTED'
+                ? <RefundForm booking={b} onCancel={onCancelEdit} onSaved={onSaved} onError={onError} />
+                : (
+                  <>
+                    {b.paidAmount < b.totalPrice && <PaymentForm booking={b} onSaved={onSaved} onError={onError} />}
+                    <EditForm booking={b} onCancel={onCancelEdit} onSaved={onSaved} onError={onError} />
+                  </>
+                )}
           </td>
         </tr>
       )}
     </>
+  );
+}
+
+/** Записать полученные деньги: предоплату или доплату. Сервер сам поставит «Предоплата» или «Оплачена». */
+function PaymentForm({ booking, onSaved, onError }: {
+  booking: Booking; onSaved: () => void; onError: (e: Error) => void;
+}) {
+  const left = booking.totalPrice - booking.paidAmount;
+  const suggested = booking.paidAmount === 0 && booking.paymentPlan === 'PREPAYMENT' ? booking.minimumPayment : left;
+  const [amount, setAmount] = useState(String(suggested));
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const value = Number(amount);
+    if (!value || value <= 0) return;
+    setSaving(true);
+    try {
+      await api.recordPayment(booking.id, value);
+      onSaved();
+    } catch (e) {
+      onError(e as Error);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="edit-box" onSubmit={submit} style={{ marginBottom: 10 }}>
+      <div className="field" style={{ flex: '0 1 200px' }}>
+        <label className="label" htmlFor={`pay-${booking.id}`}>Получено, сом</label>
+        <input id={`pay-${booking.id}`} inputMode="numeric" value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />
+      </div>
+      <button type="submit" className="btn btn-small" disabled={saving}>Записать оплату</button>
+      <p className="muted small" style={{ flexBasis: '100%', margin: 0 }}>
+        Оплачено {formatSom(booking.paidAmount)} из {formatSom(booking.totalPrice)}, осталось {formatSom(left)}.
+        {booking.paymentPlan === 'PREPAYMENT' ? ` Минимальная предоплата – ${formatSom(booking.minimumPayment)}.` : ''}
+        {' '}Клиенту придёт уведомление в Telegram.
+      </p>
+    </form>
+  );
+}
+
+/** Клиент отказался от оплаченной брони вовремя – менеджер возвращает деньги и закрывает бронь. */
+function RefundForm({ booking, onCancel, onSaved, onError }: {
+  booking: Booking; onCancel: () => void; onSaved: () => void; onError: (e: Error) => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const amount = booking.paidAmount || booking.totalPrice;
+
+  async function refund() {
+    if (!confirm) {
+      setConfirm(true);
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.refundBooking(booking.id);
+      onSaved();
+    } catch (e) {
+      onError(e as Error);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="edit-box">
+      <span>Клиент отказался от поездки (за 7+ дней). Верните <strong>{formatSom(amount)}</strong> и отметьте возврат.</span>
+      <button type="button" className="btn btn-small" disabled={saving} onClick={refund}>
+        {confirm ? 'Да, деньги вернули' : 'Возврат оформлен'}
+      </button>
+      <button type="button" className="btn btn-link" onClick={onCancel}>Отмена</button>
+    </div>
   );
 }
 
@@ -342,7 +443,7 @@ function EditForm({ booking, onCancel, onSaved, onError }: {
       <p className="muted small" style={{ flexBasis: '100%', margin: 0 }}>
         {confirmCancel
           ? 'Места вернутся в продажу, а отменённую бронь восстановить нельзя. Нажмите ещё раз, чтобы подтвердить.'
-          : 'При статусе «Отказ» места вернутся в продажу.'}
+          : 'При статусе «Отказ» места вернутся в продажу. «Оплачена» = получена вся сумма; частичную оплату записывайте выше.'}
       </p>
     </form>
   );
@@ -395,7 +496,7 @@ function ResolveForm({ booking, onCancel, onSaved, onError }: {
             onChange={(e) => setDateId(e.target.value ? Number(e.target.value) : '')}>
             <option value="">{loading ? 'Загружаем даты…' : options.length ? 'Выберите дату' : 'Нет дат со свободными местами'}</option>
             {options.map((d) => (
-              <option key={d.id} value={d.id}>{formatDay(d.departureDate)} — свободно {d.availableSeats}</option>
+              <option key={d.id} value={d.id}>{formatDay(d.departureDate)} – свободно {d.availableSeats}</option>
             ))}
           </select>
         </div>
@@ -409,8 +510,8 @@ function ResolveForm({ booking, onCancel, onSaved, onError }: {
       <p className="muted small" style={{ margin: '8px 0 0' }}>
         {confirmRefund
           ? booking.paidBeforeTripCancel
-            ? `Клиенту нужно вернуть ${formatSom(booking.totalPrice)}. Нажмите ещё раз, чтобы подтвердить.`
-            : 'Оплаты не было — бронь просто закроется. Нажмите ещё раз, чтобы подтвердить.'
+            ? `Клиенту нужно вернуть ${formatSom(booking.paidAmount || booking.totalPrice)}. Нажмите ещё раз, чтобы подтвердить.`
+            : 'Оплаты не было – бронь просто закроется. Нажмите ещё раз, чтобы подтвердить.'
           : 'При переносе бронь сохранит свой статус (оплаченная останется оплаченной).'}
       </p>
     </div>
@@ -437,7 +538,7 @@ function TripsPanel({ onError, onToast, onBookingsChanged }: {
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [notify, setNotify] = useState<{ trip: ManagerTrip; bookings: Booking[] } | null>(null);
 
-  // Истекла сессия — возвращаем на вход. Остальные ошибки показываем прямо на вкладке
+  // Истекла сессия – возвращаем на вход. Остальные ошибки показываем прямо на вкладке
   useEffect(() => {
     if (error instanceof ApiError && error.status === 401) onError(error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -474,7 +575,7 @@ function TripsPanel({ onError, onToast, onBookingsChanged }: {
               <strong>Выезд «{notify.trip.tourName}» {formatDay(notify.trip.departureDate)} отменён.</strong>
               <div className="small">
                 {notify.bookings.length
-                  ? 'Сообщите клиентам — текст в WhatsApp уже подготовлен. Потом оформите перенос или возврат во вкладке «Заявки».'
+                  ? 'Сообщите клиентам – текст в WhatsApp уже подготовлен. Потом оформите перенос или возврат во вкладке «Заявки».'
                   : 'Активных броней на этот выезд не было.'}
               </div>
             </div>
@@ -496,7 +597,7 @@ function TripsPanel({ onError, onToast, onBookingsChanged }: {
       {needDecision.length > 0 && (
         <div className="decision">
           <strong>Нужно решение: {needDecision.length}</strong>
-          <span className="small">Группа не набрана, а до выезда 5 дней или меньше — подтвердите или отмените.</span>
+          <span className="small">Группа не набрана, а до выезда 5 дней или меньше – подтвердите или отмените.</span>
         </div>
       )}
 
@@ -557,7 +658,7 @@ function TripRow({ trip: t, cancelling, onConfirm, onStartCancel, onStopCancel, 
           <span className="muted small">{COUNTRY_LABEL[t.country]}{t.guaranteedDeparture ? ' · гарантированный выезд' : ''}</span>
         </td>
         <td style={{ whiteSpace: 'nowrap' }}>
-          {cancelled ? '—' : t.guaranteedDeparture
+          {cancelled ? '–' : t.guaranteedDeparture
             ? `${t.bookedSeats} из ${t.capacity}`
             : <>{t.bookedSeats} / мин. {t.minGroupSize}<br /><span className="muted small">мест {t.capacity}</span></>}
         </td>
@@ -625,7 +726,7 @@ function CancelTripForm({ trip, onCancel, onCancelled, onError }: {
       </button>
       <button type="button" className="btn btn-link" onClick={onCancel}>Не отменять</button>
       <p className="muted small" style={{ flexBasis: '100%', margin: 0 }}>
-        Все брони на этот выезд получат статус «Выезд отменён». Дальше по каждой — перенос на другую дату или возврат 100%.
+        Все брони на этот выезд получат статус «Выезд отменён». Дальше по каждой – перенос на другую дату или возврат 100%.
       </p>
     </form>
   );

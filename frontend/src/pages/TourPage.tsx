@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
-import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, plural, seatsWord, toneFor, tripStatusShort } from '../lib/format';
+import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, seatsHint, toneFor } from '../lib/format';
 import { useGuest } from '../store/GuestContext';
 import { useAccount } from '../store/AccountContext';
 import type { TourDetails } from '../types';
@@ -16,103 +16,143 @@ export interface CheckoutState {
   people: number;
 }
 
-const MAX_PEOPLE = 20;
 
 export function TourPage() {
   const { id = '' } = useParams();
-  const { data: tour, error, loading } = useAsync(() => api.getTour(id), [id]);
+  // ?preview=1 – админ смотрит, как будет выглядеть тур (в том числе черновик), ещё до публикации
+  const [params] = useSearchParams();
+  const preview = params.get('preview') === '1';
+  const { data: tour, error, loading } = useAsync(() => (preview ? api.admin.previewTour(id) : api.getTour(id)), [id, preview]);
 
   if (error) return <div className="page"><ErrorBox error={error} /></div>;
   if (loading || !tour) return <Loading text="Загружаем тур…" />;
   // key={tour.id}: при переходе на другой тур выбранная дата и количество людей сбрасываются
-  return <TourView key={tour.id} tour={tour} />;
+  return (
+    <>
+      {preview && (
+        <div className="preview-bar" role="status">
+          <strong>Предпросмотр – видите только вы</strong>
+          <span>Клиенты этот тур пока не видят. Купить здесь нельзя.</span>
+          <Link to="/manager" className="btn btn-small btn-light">Вернуться в админку</Link>
+        </div>
+      )}
+      <TourView key={tour.id} tour={tour} preview={preview} />
+    </>
+  );
 }
 
-function TourView({ tour }: { tour: TourDetails }) {
+function TourView({ tour, preview = false }: { tour: TourDetails; preview?: boolean }) {
   const navigate = useNavigate();
-  const { isFav, toggleFav } = useGuest();
   const { account, requireLogin } = useAccount();
   const [dateId, setDateId] = useState<number | null>(null);
-  const [people, setPeople] = useState(1);
-
-  const fav = isFav(tour.id);
   const canBookOnline = tour.price !== null && tour.dates.length > 0;
+
+  function buy() {
+    if (dateId === null || preview) return;
+    // Количество людей и оплату выбирают уже на странице оформления
+    const state: CheckoutState = { tour, tripDateId: dateId, people: 1 };
+    // Покупка только после входа: гостю открываем окно входа, после него – сразу оформление
+    if (account) navigate('/checkout', { state });
+    else requireLogin({ path: '/checkout', state });
+  }
 
   return (
     <div className="page" style={{ paddingTop: 20 }}>
       <Link to="/" className="btn btn-link"><Icon name="back" size={16} /> Все туры</Link>
-      <div className="tour-layout">
-        <div className="tour-main">
-          <Gallery tour={tour} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span className="meta" style={{ fontSize: 13 }}>{COUNTRY_LABEL[tour.country]} · {kindLabel(tour)}</span>
-            <div className="title-row">
-              <h1 style={{ fontSize: 30 }}>{tour.name}</h1>
-              <button type="button" className="fav-btn" aria-pressed={fav} onClick={() => toggleFav(tour.id)}>
-                <Icon name="heart" size={16} fill={fav ? 'currentColor' : 'none'} />
-                {fav ? 'В избранном' : 'В избранное'}
-              </button>
-            </div>
-            {tour.place && <p className="place"><Icon name="pin" size={16} /> {tour.place}</p>}
-            <DepartureRule tour={tour} />
-            {tour.description && <p className="desc">{tour.description}</p>}
-          </div>
-          {tour.included.length > 0 && (
-            <div className="section">
-              <h2>Что входит в стоимость</h2>
-              <div className="included">
-                {tour.included.map((item) => (
-                  <span key={item}><Icon name="check" color="var(--ok)" /> {item}</span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+      <TourHero tour={tour} />
 
-        <aside className="aside" aria-label="Бронирование">
+      <div className="tour-body">
+        {tour.description && <p className="desc">{tour.description}</p>}
+        <InfoPanel tour={tour} />
+        {tour.programPdf && <ProgramPdf tour={tour} url={tour.programPdf} />}
+
+        <section className="tour-dates" aria-labelledby="dates-title">
+          <h2 id="dates-title" className="info-title">
+            <span className="info-icon blue" aria-hidden="true"><CalendarIcon /></span>
+            {canBookOnline ? 'Выберите дату выезда' : 'Даты выезда'}
+          </h2>
           {canBookOnline ? (
-            <BookingBox
-              tour={tour}
-              dateId={dateId}
-              people={people}
-              onDate={(id) => { setDateId(id); setPeople(1); }}
-              onPeople={setPeople}
-              onBuy={() => {
-                if (dateId === null) return;
-                const state: CheckoutState = { tour, tripDateId: dateId, people };
-                // Покупка только после входа: гостю открываем окно входа, после него — сразу оформление
-                if (account) navigate('/checkout', { state });
-                else requireLogin({ path: '/checkout', state });
-              }}
-            />
-          ) : (
             <>
-              <div>
-                <span className="muted small">Цена за человека</span>
-                <div className="big-price">{tour.price ? formatSom(tour.price) : 'По запросу'}</div>
+              <div className="dates dates-wide">
+                {tour.dates.map((d) => {
+                  const cancelled = d.status === 'CANCELLED';
+                  const sold = cancelled || d.availableSeats === 0;
+                  return (
+                    <button key={d.id} type="button" className={`date-btn ${cancelled ? 'cancelled' : ''}`} disabled={sold}
+                      aria-pressed={d.id === dateId} onClick={() => setDateId(d.id)}>
+                      <span className="d">{formatDay(d.departureDate)}</span>
+                      <span className={`s ${d.availableSeats <= 3 ? 'few' : ''}`}>
+                        {cancelled ? 'отменён' : seatsHint(d.availableSeats)}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              <p className="muted small" style={{ margin: 0 }}>
-                Даты скоро появятся. Напишите менеджеру — подберём дату и забронируем место.
-              </p>
-              <a href="#" className="btn btn-block" onClick={(e) => e.preventDefault()}>Узнать даты в WhatsApp</a>
+              <DepartureRule tour={tour} />
+              <div className="buy-row">
+                <div>
+                  <span className="muted small">{dateId === null ? 'Цена за человека' : `Выезд ${formatDay(tour.dates.find((d) => d.id === dateId)?.departureDate ?? '')}`}</span>
+                  <div className="price-row" style={{ marginTop: 0 }}>
+                    <span className="big-price">{formatSom(tour.price ?? 0)}</span>
+                    {tour.oldPrice && <span className="old-price" style={{ fontSize: 15 }}>{formatSom(tour.oldPrice)}</span>}
+                    <span className="muted">за человека</span>
+                  </div>
+                </div>
+                <button type="button" className="btn btn-buy" disabled={dateId === null || preview} onClick={buy}
+                  title={preview ? 'В предпросмотре купить нельзя' : undefined}>Купить тур</button>
+              </div>
+              {dateId === null && <span className="hint">Выберите дату, чтобы продолжить</span>}
             </>
+          ) : (
+            <div className="buy-row">
+              <p className="muted" style={{ margin: 0 }}>
+                {tour.price ? `${formatSom(tour.price)} за человека. ` : 'Цена по запросу. '}
+                Даты скоро появятся – напишите менеджеру, подберём дату и забронируем место.
+              </p>
+              <a href="#" className="btn btn-buy" onClick={(e) => e.preventDefault()}>Узнать даты в WhatsApp</a>
+            </div>
           )}
-        </aside>
+        </section>
       </div>
     </div>
   );
 }
 
-/** Фото тура: большое + миниатюры. Если фото нет — цветная обложка с горами. */
-function Gallery({ tour }: { tour: TourDetails }) {
+/** Фото уже этой ширины на большом экране выглядит размытым. */
+const SMALL_PHOTO_PX = 1200;
+
+/** Большое фото с названием поверх. Если фото несколько – миниатюры под ним. Нет фото – цветная обложка с горами. */
+function TourHero({ tour }: { tour: TourDetails }) {
+  const { isFav, toggleFav } = useGuest();
   const [index, setIndex] = useState(0);
-  if (tour.photos.length === 0) {
-    return <div className="hero" style={{ background: toneFor(tour.id) }}><Mountains height={225} /></div>;
-  }
-  const current = tour.photos[Math.min(index, tour.photos.length - 1)];
+  // Маленькое фото не растягиваем на всю ширину (было бы размыто): ставим его по центру, а по бокам – размытый фон
+  const [small, setSmall] = useState(false);
+  const fav = isFav(tour.id);
+  const current = tour.photos.length ? tour.photos[Math.min(index, tour.photos.length - 1)] : null;
+
   return (
-    <div className="gallery">
-      <div className="hero"><img src={current} alt={tour.name} className="cover-img" /></div>
+    <div className="tour-hero-wrap">
+      <section className={`tour-hero${small ? ' is-small' : ''}`} style={current ? undefined : { background: toneFor(tour.id) }}>
+        {current && small && <img src={current} alt="" aria-hidden="true" className="tour-hero-bg" />}
+        {current ? (
+          <img key={current} src={current} alt={tour.name} className="tour-hero-img"
+            onLoad={(e) => setSmall(e.currentTarget.naturalWidth < SMALL_PHOTO_PX)} />
+        ) : <Mountains height={300} />}
+        <div className="tour-hero-text">
+          <div className="tour-hero-main">
+            <div className="tour-chips">
+              <span>{COUNTRY_LABEL[tour.country]}</span>
+              <span>{kindLabel(tour)}</span>
+            </div>
+            <h1>{tour.name}</h1>
+            {tour.place && <p>{tour.place}</p>}
+          </div>
+          <button type="button" className="hero-fav" aria-pressed={fav}
+            aria-label={fav ? 'Убрать из избранного' : 'В избранное'} onClick={() => toggleFav(tour.id)}>
+            <Icon name="heart" size={22} fill={fav ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+      </section>
       {tour.photos.length > 1 && (
         <div className="thumbs">
           {tour.photos.map((url, i) => (
@@ -127,82 +167,88 @@ function Gallery({ tour }: { tour: TourDetails }) {
   );
 }
 
-/** Условия выезда для туров «под набор». Для туров с фиксированными датами ничего не пишем. */
+/** Серый блок как на kettiktours.com: что входит, что нет, цена, сбор. Пустые разделы не показываем. */
+function InfoPanel({ tour }: { tour: TourDetails }) {
+  const meeting = [tour.meetingTime?.slice(0, 5), tour.meetingPoint].filter(Boolean).join(', ');
+  const blocks = [
+    tour.included.length > 0 && (
+      <InfoBlock key="inc" icon={<PlusIcon />} tone="green" title="Включено в цену" items={tour.included} />
+    ),
+    tour.notIncluded.length > 0 && (
+      <InfoBlock key="not" icon={<MinusIcon />} tone="red" title="Не включено" items={tour.notIncluded} />
+    ),
+    <InfoBlock key="price" icon={<ReceiptIcon />} tone="sky" title="Цена"
+      items={[tour.price ? `${formatSom(tour.price)} за человека` : 'По запросу',
+        ...(tour.kind === 'MULTI_DAY' && tour.price ? ['Можно внести предоплату'] : [])]} />,
+    meeting && <InfoBlock key="meet" icon={<PinIcon />} tone="pin" title="Сбор" items={[meeting]} />
+  ].filter(Boolean);
+  return <section className="info-panel" aria-label="О туре">{blocks}</section>;
+}
+
+function InfoBlock({ icon, tone, title, items }: { icon: ReactNode; tone: string; title: string; items: string[] }) {
+  return (
+    <div className="info-block">
+      <h2 className="info-title"><span className={`info-icon ${tone}`} aria-hidden="true">{icon}</span>{title}</h2>
+      <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+    </div>
+  );
+}
+
+/**
+ * Программа тура из PDF, который загрузил админ. Сервер заранее превращает страницы в картинки –
+ * показываем их одну под другой (чисто и одинаково на телефоне и компьютере). PDF можно скачать.
+ */
+function ProgramPdf({ tour, url }: { tour: TourDetails; url: string }) {
+  const [open, setOpen] = useState(false);
+  const pages = tour.programPages;
+  return (
+    <section className="program-pdf">
+      <div className="program-head">
+        <span className="pdf-badge" aria-hidden="true">PDF</span>
+        <div className="program-title">
+          <h2>Программа тура</h2>
+          <span className="muted small">
+            {tour.durationDays > 1 ? `По дням, ${tour.durationDays} дн.` : 'Подробно по часам'}
+            {pages.length > 0 ? ` · ${pages.length} стр.` : ''}
+          </span>
+        </div>
+        <a href={url} download className="btn btn-outline btn-small">Скачать</a>
+        {pages.length > 0 ? (
+          <button type="button" className="btn btn-small" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? 'Свернуть' : 'Раскрыть программу'}
+          </button>
+        ) : (
+          <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-small">Открыть</a>
+        )}
+      </div>
+      {open && (
+        <div className="program-pages">
+          {pages.map((src, i) => (
+            <img key={src} src={src} alt={`Программа тура «${tour.name}», страница ${i + 1}`} loading="lazy" />
+          ))}
+          <button type="button" className="btn btn-outline btn-small" onClick={() => setOpen(false)}>Свернуть программу</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const svg = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 } as const;
+function CalendarIcon() { return <svg {...svg}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>; }
+function PlusIcon() { return <svg {...svg} strokeWidth={3}><path d="M12 5v14M5 12h14" /></svg>; }
+function MinusIcon() { return <svg {...svg} strokeWidth={3}><path d="M5 12h14" /></svg>; }
+function ReceiptIcon() { return <svg {...svg}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg>; }
+function PinIcon() {
+  return <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" /></svg>;
+}
+
+/** Для туров «под набор»: честно предупреждаем о риске отмены, но без цифр «сколько записалось». */
 function DepartureRule({ tour }: { tour: TourDetails }) {
   if (tour.guaranteedDeparture) return null;
   return (
     <p className="rule">
-      Выезд при наборе группы от {plural(tour.minGroupSize, 'человека', 'человек', 'человек')}.
-      Если группа не наберётся, предупредим за 5 дней и предложим перенос или вернём 100%.
+      Выезд под набор группы – есть риск отмены из-за недобора. Мы сообщим заранее, не позже чем за 5 дней,
+      и предложим перенос на другую дату или вернём 100%.
     </p>
-  );
-}
-
-interface BookingBoxProps {
-  tour: TourDetails;
-  dateId: number | null;
-  people: number;
-  onDate: (id: number) => void;
-  onPeople: (n: number) => void;
-  onBuy: () => void;
-}
-
-function BookingBox({ tour, dateId, people, onDate, onPeople, onBuy }: BookingBoxProps) {
-  const price = tour.price ?? 0;
-  const chosen = tour.dates.find((d) => d.id === dateId) ?? null;
-  const maxPeople = chosen ? Math.min(chosen.availableSeats, MAX_PEOPLE) : 1;
-
-  return (
-    <>
-      <div>
-        <span className="muted small">Цена за человека</span>
-        <div className="price-row" style={{ marginTop: 0 }}>
-          <span className="big-price">{formatSom(price)}</span>
-          {tour.oldPrice && <span className="old-price" style={{ fontSize: 15 }}>{formatSom(tour.oldPrice)}</span>}
-        </div>
-        {tour.oldPrice && <span className="small" style={{ color: 'var(--ok)' }}>Цена со скидкой</span>}
-      </div>
-
-      <div>
-        <div className="label" style={{ marginBottom: 8 }}>Дата выезда</div>
-        <div className="dates">
-          {tour.dates.map((d) => {
-            const cancelled = d.status === 'CANCELLED';
-            const sold = cancelled || d.availableSeats === 0;
-            return (
-              <button key={d.id} type="button" className={`date-btn ${cancelled ? 'cancelled' : ''}`} disabled={sold}
-                aria-pressed={d.id === dateId} onClick={() => onDate(d.id)}>
-                <span className="d">{formatDay(d.departureDate)}</span>
-                <span className={`s ${d.availableSeats <= 2 ? 'few' : ''}`}>
-                  {cancelled ? 'отменён' : sold ? 'мест нет' : seatsWord(d.availableSeats)}
-                </span>
-                {!sold && !tour.guaranteedDeparture && (
-                  <span className={`t ${d.status === 'CONFIRMED' ? 'ok' : ''}`}>{tripStatusShort(d.status, d.peopleToGo)}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="between">
-        <span className="label">Количество человек</span>
-        <div className="stepper">
-          <button type="button" aria-label="Меньше" disabled={people <= 1} onClick={() => onPeople(people - 1)}>−</button>
-          <span aria-live="polite">{people}</span>
-          <button type="button" aria-label="Больше" disabled={!chosen || people >= maxPeople} onClick={() => onPeople(people + 1)}>+</button>
-        </div>
-      </div>
-
-      <div className="between total">
-        <span className="muted">Итого</span>
-        <strong>{formatSom(price * people)}</strong>
-      </div>
-
-      <button type="button" className="btn btn-block" disabled={!chosen} onClick={onBuy}>Купить тур</button>
-      <span className="hint">
-        {chosen ? `Осталось ${seatsWord(chosen.availableSeats)} на ${formatDay(chosen.departureDate)}` : 'Выберите дату, чтобы продолжить'}
-      </span>
-    </>
   );
 }

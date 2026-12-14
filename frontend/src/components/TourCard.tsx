@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import type { TourSummary } from '../types';
-import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, seatsWord, toneFor } from '../lib/format';
+import { COUNTRY_LABEL, formatDay, formatSom, kindLabel, seatsHint, toneFor } from '../lib/format';
 import { useGuest } from '../store/GuestContext';
 import { Mountains } from './Mountains';
 
@@ -11,7 +11,7 @@ export function TourCard({ tour }: { tour: TourSummary }) {
   let next = 'Даты по запросу';
   let dot = '';
   if (tour.nextDeparture && tour.nextAvailableSeats !== null) {
-    next = `${formatDay(tour.nextDeparture)} · ${seatsWord(tour.nextAvailableSeats)}`;
+    next = `${formatDay(tour.nextDeparture)} · ${seatsHint(tour.nextAvailableSeats)}`;
     dot = tour.nextAvailableSeats <= 2 ? 'few' : 'ok';
   }
 

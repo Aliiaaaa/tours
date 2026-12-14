@@ -1,13 +1,16 @@
-// Типы данных — точно такие же поля, как в DTO на Java-бэкенде.
+// Типы данных – точно такие же поля, как в DTO на Java-бэкенде.
 
 export type Country = 'KG' | 'KZ' | 'UZ';
 export type TourKind = 'ONE_DAY' | 'MULTI_DAY';
-export type BookingStatus = 'NEW' | 'CONFIRMED' | 'PAID' | 'CANCELLED' | 'TRIP_CANCELLED' | 'REFUNDED';
-/** RECRUITING — набор группы, CONFIRMED — выезд точно будет, CANCELLED — отменён */
+export type BookingStatus = 'NEW' | 'CONFIRMED' | 'PREPAID' | 'PAID' | 'CANCELLED' | 'EXPIRED' | 'REFUND_REQUESTED'
+  | 'TRIP_CANCELLED' | 'REFUNDED';
+
+export type PaymentPlan = 'FULL' | 'PREPAYMENT';
+/** RECRUITING – набор группы, CONFIRMED – выезд точно будет, CANCELLED – отменён */
 export type TripStatus = 'RECRUITING' | 'CONFIRMED' | 'CANCELLED';
 export type CancelReason = 'WEATHER' | 'LOW_DEMAND' | 'OTHER';
 
-/** TourSummaryResponse — карточка в каталоге */
+/** TourSummaryResponse – карточка в каталоге */
 export interface TourSummary {
   id: number;
   name: string;
@@ -20,23 +23,23 @@ export interface TourSummary {
   organizerName: string;
   nextDeparture: string | null;
   nextAvailableSeats: number | null;
-  /** Адрес обложки или null — тогда рисуем горы */
+  /** Адрес обложки или null – тогда рисуем горы */
   coverPhoto: string | null;
 }
 
-/** TripDateResponse — дата выезда */
+/** TripDateResponse – дата выезда */
 export interface TripDate {
   id: number;
   departureDate: string;
   capacity: number;
   availableSeats: number;
   status: TripStatus;
-  /** Сколько человек не хватает до минимума группы (0 — набрано) */
+  /** Сколько человек не хватает до минимума группы (0 – набрано) */
   peopleToGo: number;
   cancelReason: CancelReason | null;
 }
 
-/** TourDetailsResponse — страница тура */
+/** TourDetailsResponse – страница тура */
 export interface TourDetails {
   id: number;
   name: string;
@@ -51,14 +54,23 @@ export interface TourDetails {
   organizerName: string;
   organizerPhone: string | null;
   dates: TripDate[];
-  /** Гарантированный выезд — едет при любом наборе */
+  /** Гарантированный выезд – едет при любом наборе */
   guaranteedDeparture: boolean;
   minGroupSize: number;
-  /** Адреса фото, первое — обложка */
+  /** Адреса фото, первое – обложка */
   photos: string[];
+  /** Время сбора «07:00:00» или null */
+  meetingTime: string | null;
+  meetingPoint: string | null;
+  /** Что не входит в стоимость */
+  notIncluded: string[];
+  /** Адрес PDF с программой или null */
+  programPdf: string | null;
+  /** Картинки страниц PDF по порядку */
+  programPages: string[];
 }
 
-/** ScheduleItemResponse — строка расписания */
+/** ScheduleItemResponse – строка расписания */
 export interface ScheduleItem {
   tripDateId: number;
   tourId: number;
@@ -71,7 +83,7 @@ export interface ScheduleItem {
   peopleToGo: number;
 }
 
-/** BookingResponse — бронь */
+/** BookingResponse – бронь */
 export interface Booking {
   id: number;
   tourId: number;
@@ -88,8 +100,21 @@ export interface Booking {
   tripStatus: TripStatus;
   cancelReason: CancelReason | null;
   cancelNote: string | null;
-  /** Была ли бронь оплачена до отмены выезда — тогда при возврате отдаём деньги */
+  /** Была ли бронь оплачена до отмены выезда – тогда при возврате отдаём деньги */
   paidBeforeTripCancel: boolean;
+  /** Сколько уже заплачено */
+  paidAmount: number;
+  paymentPlan: PaymentPlan;
+  /** Сколько нужно внести, чтобы бронь не сгорела */
+  minimumPayment: number;
+  /** До какого момента внести оплату (ISO) или null – оплата внесена */
+  paymentDeadline: string | null;
+  /** Что клиент может сделать сам */
+  canCancel: boolean;
+  canRequestRefund: boolean;
+  canTransfer: boolean;
+  refundUntil: string | null;
+  transferUntil: string | null;
 }
 
 export interface CreateBookingRequest {
@@ -97,6 +122,7 @@ export interface CreateBookingRequest {
   customerName: string;
   phone: string;
   people: number;
+  paymentPlan: PaymentPlan;
 }
 
 /** Сообщение в чате с ИИ-помощником */
@@ -105,20 +131,20 @@ export interface ChatMessage {
   content: string;
 }
 
-/** AssistantResponse — ответ помощника */
+/** AssistantResponse – ответ помощника */
 export interface AssistantResponse {
   reply: string;
   tours: TourSummary[];
   aiPowered: boolean;
 }
 
-/** CurrentUserResponse — вошедший менеджер */
+/** CurrentUserResponse – вошедший менеджер */
 export interface CurrentUser {
   username: string;
   roles: string[];
 }
 
-/** ManagerTripResponse — выезд в кабинете менеджера */
+/** ManagerTripResponse – выезд в кабинете менеджера */
 export interface ManagerTrip {
   tripDateId: number;
   tourId: number;
@@ -133,7 +159,7 @@ export interface ManagerTrip {
   cancelReason: CancelReason | null;
   cancelNote: string | null;
   activeBookings: number;
-  /** Минимум не набран, до выезда ≤ 5 дней — пора решить и предупредить клиентов */
+  /** Минимум не набран, до выезда ≤ 5 дней – пора решить и предупредить клиентов */
   needsDecision: boolean;
   decisionDeadline: string | null;
 }
@@ -156,7 +182,7 @@ export interface AdminTripDate {
   capacity: number;
   bookedSeats: number;
   status: TripStatus;
-  /** Есть брони — удалить дату нельзя, только отменить выезд */
+  /** Есть брони – удалить дату нельзя, только отменить выезд */
   hasBookings: boolean;
 }
 
@@ -177,9 +203,14 @@ export interface AdminTour {
   photos: Photo[];
   dates: AdminTripDate[];
   hasBookings: boolean;
+  meetingTime: string | null;
+  meetingPoint: string | null;
+  notIncluded: string[];
+  programPdf: string | null;
+  programPages: string[];
 }
 
-/** Данные формы тура — то же, что CreateTourRequest на бэкенде */
+/** Данные формы тура – то же, что CreateTourRequest на бэкенде */
 export interface TourForm {
   name: string;
   country: Country;
@@ -192,6 +223,10 @@ export interface TourForm {
   included: string[];
   guaranteedDeparture: boolean;
   minGroupSize: number;
+  /** «07:00» или null */
+  meetingTime: string | null;
+  meetingPoint: string;
+  notIncluded: string[];
 }
 
 export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
@@ -207,7 +242,7 @@ export interface Account {
   id: number;
   name: string | null;
   phone: string | null;
-  /** true — номер подтверждён через Telegram */
+  /** true – номер подтверждён через Telegram */
   phoneVerified: boolean;
   email: string | null;
   telegramLinked: boolean;

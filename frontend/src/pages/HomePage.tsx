@@ -12,14 +12,14 @@ const KINDS: [TourKind | '', string][] = [['', 'Все'], ['ONE_DAY', 'Одно�
 export function HomePage() {
   const [country, setCountry] = useState<Country | ''>('');
   const [kind, setKind] = useState<TourKind | ''>('');
-  // Когда меняется страна или формат — список загружается заново
+  // Когда меняется страна или формат – список загружается заново
   const { data: tours, error, loading } = useAsync(() => api.getTours(country, kind), [country, kind]);
 
   return (
     <div className="page">
       <section>
         <h1>Туры по Кыргызстану, Казахстану и Узбекистану</h1>
-        <p className="lead">Kettik — с душой о Кыргызстане. Выберите тур, посмотрите даты и забронируйте онлайн.</p>
+        <p className="lead">Kettik – с душой о Кыргызстане. Выберите тур, посмотрите даты и забронируйте онлайн.</p>
       </section>
 
       <div className="toolbar">

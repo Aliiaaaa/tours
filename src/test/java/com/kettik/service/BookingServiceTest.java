@@ -65,7 +65,8 @@ class BookingServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(BISHKEK).toInstant(), BISHKEK);
-        bookingService = new BookingService(bookingRepository, tripDateRepository, clock, customerService, notifier);
+        bookingService = new BookingService(bookingRepository, tripDateRepository, clock, customerService, notifier,
+                new BookingPolicy(clock, 48, 3000, 7, 3));
         Organizer kettik = new Organizer("Kettik", "+996 555 000 000", "@kettik.kg");
         tour = new Tour(kettik, "Ала-Арча", Country.KG, TourKind.ONE_DAY, 1, 1100, null,
                 "Чуйская область", "Описание", List.of("Трансфер"));

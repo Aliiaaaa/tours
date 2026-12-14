@@ -69,6 +69,21 @@ public class Booking {
     @JoinColumn(name = "customer_id")
     private Customer customer;
 
+    /** Когда отправили напоминание «завтра выезд». null — ещё не отправляли. Нужно, чтобы не напомнить дважды. */
+    private Instant reminderSentAt;
+
+    /** Сколько уже заплатили, сом. Записывает менеджер, когда получил деньги. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int paidAmount;
+
+    /** Полная оплата или предоплата. null у старых броней — считаем полной. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private PaymentPlan paymentPlan;
+
+    /** До какого момента нужно внести оплату, иначе бронь отменится. null — оплата внесена (или старая бронь). */
+    private Instant paymentDeadline;
+
     protected Booking() {
         // нужен для JPA
     }
@@ -84,13 +99,65 @@ public class Booking {
         this.createdAt = Instant.now();
     }
 
+    /** Бронь отменена клиентом или сгорела без оплаты — места уже вернулись в продажу. */
     public boolean isCancelled() {
-        return status == BookingStatus.CANCELLED;
+        return status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED;
     }
 
     /** Бронь «живая»: клиент едет (не отказался, выезд не отменён, деньги не возвращены). */
     public boolean isActive() {
-        return status == BookingStatus.NEW || status == BookingStatus.CONFIRMED || status == BookingStatus.PAID;
+        return status == BookingStatus.NEW || status == BookingStatus.CONFIRMED
+                || status == BookingStatus.PREPAID || status == BookingStatus.PAID;
+    }
+
+    /** Живая бронь, за которую ещё ничего не заплатили. */
+    public boolean isUnpaid() {
+        return (status == BookingStatus.NEW || status == BookingStatus.CONFIRMED) && paidAmount == 0;
+    }
+
+    /**
+     * Менеджер получил деньги. minimumPayment — сколько нужно, чтобы бронь держалась без срока
+     * (предоплата или полная сумма). Набралась вся сумма — PAID, набрался минимум — PREPAID.
+     */
+    public void recordPayment(int amount, int minimumPayment) {
+        this.paidAmount += amount;
+        if (paidAmount >= totalPrice) {
+            this.status = BookingStatus.PAID;
+        } else if (paidAmount >= minimumPayment) {
+            this.status = BookingStatus.PREPAID;
+        }
+        if (status == BookingStatus.PAID || status == BookingStatus.PREPAID) {
+            this.paymentDeadline = null; // оплата внесена — бронь больше не сгорит
+        }
+    }
+
+    /** Менеджер вручную поставил «Оплачено» — считаем, что заплатили всю сумму. */
+    public void markFullyPaid() {
+        this.paidAmount = totalPrice;
+        this.status = BookingStatus.PAID;
+        this.paymentDeadline = null;
+    }
+
+    /** Срок оплаты прошёл — бронь отменилась сама. */
+    public void markExpired() {
+        this.status = BookingStatus.EXPIRED;
+        this.paymentDeadline = null;
+    }
+
+    /** Клиент отказался от оплаченной брони вовремя — менеджеру нужно вернуть деньги. */
+    public void requestRefund() {
+        this.status = BookingStatus.REFUND_REQUESTED;
+    }
+
+    /** Клиент сам перенёс бронь на другую дату того же тура. Статус и оплата не меняются. */
+    public void moveTo(TripDate newTripDate) {
+        this.tripDate = newTripDate;
+        this.reminderSentAt = null; // о новой дате тоже нужно напомнить
+    }
+
+    public void setPaymentTerms(PaymentPlan plan, Instant deadline) {
+        this.paymentPlan = plan;
+        this.paymentDeadline = deadline;
     }
 
     /** Турфирма отменила выезд: запоминаем прежний статус. */
@@ -106,14 +173,20 @@ public class Booking {
         this.statusBeforeTripCancel = null;
     }
 
-    /** После отмены выезда клиент выбрал возврат — бронь закрыта. */
+    /** Деньги вернули (после отмены выезда или по запросу клиента) — бронь закрыта. */
     public void markRefunded() {
         this.status = BookingStatus.REFUNDED;
     }
 
-    /** Была ли бронь оплачена до отмены выезда — тогда нужен возврат денег. */
+    /** Была ли бронь оплачена (хотя бы предоплата) до отмены выезда — тогда нужен возврат денег. */
     public boolean wasPaidBeforeTripCancel() {
-        return statusBeforeTripCancel == BookingStatus.PAID;
+        return paidAmount > 0 || statusBeforeTripCancel == BookingStatus.PAID;
+    }
+
+    /** Сколько возвращать: что заплатили (у старых броней «Оплачено» без суммы — вся цена). */
+    public int refundAmount() {
+        if (paidAmount > 0) return paidAmount;
+        return status == BookingStatus.PAID || statusBeforeTripCancel == BookingStatus.PAID ? totalPrice : 0;
     }
 
     public Long getId() { return id; }
@@ -130,7 +203,17 @@ public class Booking {
 
     public Customer getCustomer() { return customer; }
 
+    public Instant getReminderSentAt() { return reminderSentAt; }
+
+    public void markReminderSent(Instant when) { this.reminderSentAt = when; }
+
     public void attachTo(Customer customer) { this.customer = customer; }
+
+    public int getPaidAmount() { return paidAmount; }
+
+    public PaymentPlan getPaymentPlan() { return paymentPlan == null ? PaymentPlan.FULL : paymentPlan; }
+
+    public Instant getPaymentDeadline() { return paymentDeadline; }
 
     public void setStatus(BookingStatus status) { this.status = status; }
     public void setManagerNote(String managerNote) { this.managerNote = managerNote; }

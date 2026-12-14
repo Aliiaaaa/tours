@@ -1,5 +1,6 @@
 package com.kettik.dto;
 
+import com.kettik.entity.PaymentPlan;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -22,6 +23,13 @@ public record CreateBookingRequest(
 
         @Min(value = 1, message = "Минимум 1 человек")
         @Max(value = 20, message = "Для группы больше 20 человек напишите менеджеру")
-        int people
+        int people,
+
+        /** Полная оплата или предоплата (только многодневные туры). null — полная. */
+        PaymentPlan paymentPlan
 ) {
+    /** Без выбора оплаты — полная оплата. */
+    public CreateBookingRequest(Long tripDateId, String customerName, String phone, int people) {
+        this(tripDateId, customerName, phone, people, null);
+    }
 }

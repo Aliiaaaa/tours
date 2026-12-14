@@ -1,5 +1,6 @@
 package com.kettik.service;
 
+import com.kettik.dto.AddDatesRequest;
 import com.kettik.dto.AdminTourResponse;
 import com.kettik.dto.AdminTripDateResponse;
 import com.kettik.dto.CreateTourRequest;
@@ -7,6 +8,7 @@ import com.kettik.dto.CreateTripDateRequest;
 import com.kettik.dto.PhotoResponse;
 import com.kettik.dto.ScheduleRequest;
 import com.kettik.dto.ScheduleResult;
+import com.kettik.entity.BookingStatus;
 import com.kettik.entity.Organizer;
 import com.kettik.entity.Tour;
 import com.kettik.entity.TripDate;
@@ -26,6 +28,8 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.EnumSet;
 
 /**
  * Админка туров: создание, редактирование, черновик/публикация, даты, расписание и фото.
@@ -40,7 +44,10 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class AdminTourService {
 
-    static final int MAX_SCHEDULE_DAYS = 92; // расписание — максимум на 3 месяца вперёд за раз
+    /** Брони, которые не мешают удалить тур или дату: отменённые и просроченные (если по ним не платили). */
+    static final Set<BookingStatus> FREE_TO_DELETE = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.EXPIRED);
+
+    static final int MAX_SCHEDULE_DAYS = 366; // расписание — максимум на год за раз (защита от случайных тысяч дат)
 
     private final TourRepository tourRepository;
     private final TripDateRepository tripDateRepository;
@@ -118,13 +125,18 @@ public class AdminTourService {
     @Transactional
     public void delete(Long tourId) {
         Tour tour = findTour(tourId);
-        if (bookingRepository.existsByTripDate_Tour_Id(tourId)) {
-            throw new BookingException("По этому туру были брони — удалить нельзя, чтобы не потерять историю. Скройте его");
+        if (bookingRepository.existsKeptByTourId(tourId, FREE_TO_DELETE)) {
+            throw new BookingException("По этому туру есть действующие или оплаченные брони – удалить нельзя, "
+                    + "чтобы не потерять историю. Скройте его");
         }
+        bookingRepository.deleteAllByTourId(tourId); // остались только отменённые без оплаты – их не жалко
         List<String> photos = new ArrayList<>(tour.getPhotos());
+        String pdf = tour.getProgramPdf();
+        int pdfPages = tour.getProgramPages();
         tripDateRepository.deleteAll(tripDateRepository.findByTourId(tourId));
         tourRepository.delete(tour);
         photos.forEach(photoStorage::delete);
+        photoStorage.deletePdf(pdf, pdfPages);
     }
 
     // ---------- Даты ----------
@@ -139,6 +151,23 @@ public class AdminTourService {
         return toResponse(tour);
     }
 
+    /** Несколько отдельных дат сразу (отмечены в календаре). Даты, которые уже есть, пропускаем. */
+    @Transactional
+    public ScheduleResult addDates(Long tourId, AddDatesRequest request) {
+        Tour tour = findTour(tourId);
+        List<LocalDate> created = new ArrayList<>();
+        int skipped = 0;
+        for (LocalDate date : request.dates().stream().distinct().sorted().toList()) {
+            if (tripDateRepository.existsByTourIdAndDepartureDate(tourId, date)) {
+                skipped++;
+                continue;
+            }
+            tripDateRepository.save(new TripDate(tour, date, request.capacity()));
+            created.add(date);
+        }
+        return new ScheduleResult(created, skipped);
+    }
+
     /** Расписание: выезды по выбранным дням недели. Даты, которые уже есть, пропускаем. */
     @Transactional
     public ScheduleResult addSchedule(Long tourId, ScheduleRequest request) {
@@ -151,7 +180,7 @@ public class AdminTourService {
             throw new IllegalArgumentException("Дата окончания раньше даты начала");
         }
         if (ChronoUnit.DAYS.between(request.from(), request.to()) > MAX_SCHEDULE_DAYS) {
-            throw new IllegalArgumentException("Расписание можно задать максимум на 3 месяца за раз");
+            throw new IllegalArgumentException("Расписание можно задать максимум на год за раз");
         }
 
         List<LocalDate> created = new ArrayList<>();
@@ -178,9 +207,10 @@ public class AdminTourService {
     @Transactional
     public AdminTourResponse deleteDate(Long tripDateId) {
         TripDate date = findDateForUpdate(tripDateId);
-        if (bookingRepository.existsByTripDateId(tripDateId)) {
-            throw new BookingException("На эту дату есть брони — удалить нельзя. Отмените выезд во вкладке «Выезды»");
+        if (bookingRepository.existsKeptByTripDateId(tripDateId, FREE_TO_DELETE)) {
+            throw new BookingException("На эту дату есть брони – удалить нельзя. Отмените выезд во вкладке «Выезды»");
         }
+        bookingRepository.deleteAllByTripDateId(tripDateId);
         Tour tour = date.getTour();
         tripDateRepository.delete(date);
         tripDateRepository.flush();
@@ -231,9 +261,33 @@ public class AdminTourService {
 
     // ---------- Вспомогательное ----------
 
+    // ---------- PDF с программой ----------
+
+    /** Прикрепить PDF с программой. Если PDF уже был – заменяем, старый файл удаляем. */
+    @Transactional
+    public AdminTourResponse uploadProgramPdf(Long tourId, MultipartFile file) {
+        Tour tour = findTour(tourId);
+        String name = photoStorage.savePdf(file);
+        int pages = photoStorage.renderPdfPages(name);
+        int oldPages = tour.getProgramPages();
+        String old = tour.replaceProgramPdf(name, pages);
+        photoStorage.deletePdf(old, oldPages);
+        return toResponse(tour);
+    }
+
+    @Transactional
+    public AdminTourResponse deleteProgramPdf(Long tourId) {
+        Tour tour = findTour(tourId);
+        int oldPages = tour.getProgramPages();
+        photoStorage.deletePdf(tour.replaceProgramPdf(null, 0), oldPages);
+        return toResponse(tour);
+    }
+
     private void applyRules(Tour tour, CreateTourRequest request) {
         tour.setDepartureRules(Boolean.TRUE.equals(request.guaranteedDeparture()),
                 request.minGroupSize() == null ? 1 : request.minGroupSize());
+        tour.setMeeting(request.meetingTime(), blankToNull(request.meetingPoint()));
+        tour.setNotIncluded(cleanIncluded(request.notIncluded()));
     }
 
     private static void validatePrices(CreateTourRequest request) {
@@ -260,15 +314,18 @@ public class AdminTourService {
                 : tripDateRepository.findByTourIdAndDepartureDateGreaterThanEqualOrderByDepartureDateAsc(tour.getId(), from)
                 .stream()
                 .map(d -> new AdminTripDateResponse(d.getId(), d.getDepartureDate(), d.getCapacity(), d.getBookedSeats(),
-                        d.getStatus(), bookingRepository.existsByTripDateId(d.getId())))
+                        d.getStatus(), bookingRepository.existsKeptByTripDateId(d.getId(), FREE_TO_DELETE)))
                 .toList();
         List<PhotoResponse> photos = tour.getPhotos().stream()
                 .map(name -> new PhotoResponse(name, DtoMapper.photoUrl(name)))
                 .toList();
-        boolean hasBookings = tour.getId() != null && bookingRepository.existsByTripDate_Tour_Id(tour.getId());
+        boolean hasBookings = tour.getId() != null && bookingRepository.existsKeptByTourId(tour.getId(), FREE_TO_DELETE);
         return new AdminTourResponse(tour.getId(), tour.getName(), tour.getCountry(), tour.getKind(), tour.getDurationDays(),
                 tour.getPrice(), tour.getOldPrice(), tour.getPlace(), tour.getDescription(), List.copyOf(tour.getIncluded()),
-                tour.isGuaranteedDeparture(), tour.getMinGroupSize(), tour.isPublished(), photos, dates, hasBookings);
+                tour.isGuaranteedDeparture(), tour.getMinGroupSize(), tour.isPublished(), photos, dates, hasBookings,
+                tour.getMeetingTime(), tour.getMeetingPoint(), List.copyOf(tour.getNotIncluded()),
+                tour.getProgramPdf() == null ? null : DtoMapper.photoUrl(tour.getProgramPdf()),
+                DtoMapper.programPages(tour));
     }
 
     private Tour findTour(Long tourId) {

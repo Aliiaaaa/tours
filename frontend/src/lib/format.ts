@@ -4,14 +4,15 @@ import type { BookingStatus, CancelReason, Country, TripStatus } from '../types'
 export const COUNTRY_LABEL: Record<Country, string> = { KG: 'Кыргызстан', KZ: 'Казахстан', UZ: 'Узбекистан' };
 
 export const STATUS_LABEL: Record<BookingStatus, string> = {
-  NEW: 'Новая', CONFIRMED: 'Подтверждена', PAID: 'Оплачена', CANCELLED: 'Отказ',
-  TRIP_CANCELLED: 'Выезд отменён', REFUNDED: 'Возврат'
+  NEW: 'Новая', CONFIRMED: 'Подтверждена', PREPAID: 'Предоплата', PAID: 'Оплачена', CANCELLED: 'Отказ',
+  EXPIRED: 'Не оплатили', REFUND_REQUESTED: 'Нужен возврат', TRIP_CANCELLED: 'Выезд отменён', REFUNDED: 'Возврат'
 };
 
 /** Как статус видит клиент в «Истории броней» */
 export const CLIENT_STATUS_LABEL: Record<BookingStatus, string> = {
-  NEW: 'Ждёт подтверждения', CONFIRMED: 'Ждёт оплаты', PAID: 'Оплачено', CANCELLED: 'Отменено',
-  TRIP_CANCELLED: 'Выезд отменён', REFUNDED: 'Возврат оформлен'
+  NEW: 'Ждёт оплаты', CONFIRMED: 'Ждёт оплаты', PREPAID: 'Предоплата внесена', PAID: 'Оплачено', CANCELLED: 'Отменено',
+  EXPIRED: 'Отменена: нет оплаты', REFUND_REQUESTED: 'Оформляем возврат', TRIP_CANCELLED: 'Выезд отменён',
+  REFUNDED: 'Возврат оформлен'
 };
 
 export const TRIP_STATUS_LABEL: Record<TripStatus, string> = {
@@ -22,12 +23,14 @@ export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
   WEATHER: 'погодные условия', LOW_DEMAND: 'недобор группы', OTHER: 'другая причина'
 };
 
-const peopleWord = (n: number) => plural(n, 'человек', 'человека', 'человек');
-/** Короткая подпись состояния выезда для клиента */
+/**
+ * Короткая подпись состояния выезда для клиента. Сколько человек уже записалось, клиенту не показываем –
+ * только «под набор группы».
+ */
 export function tripStatusShort(status: TripStatus, peopleToGo: number): string {
   if (status === 'CANCELLED') return 'выезд отменён';
   if (status === 'CONFIRMED' || peopleToGo === 0) return '✓ выезд подтверждён';
-  return `набор: ещё ${peopleWord(peopleToGo)}`;
+  return 'под набор группы';
 }
 
 export function formatSom(n: number): string {
@@ -73,7 +76,7 @@ export function kindLabel(tour: { kind: string; durationDays: number }): string 
   return plural(tour.durationDays, 'день', 'дня', 'дней');
 }
 
-/** Цвет «обложки» тура, пока нет фото — стабильный для каждого тура */
+/** Цвет «обложки» тура, пока нет фото – стабильный для каждого тура */
 const TONES = ['#4E7A86', '#4F8288', '#5F7F72', '#5D7493', '#5E8064', '#76825C', '#A0705A', '#8A7656', '#56778C', '#77708F', '#A08A5C'];
 export function toneFor(id: number): string {
   return TONES[id % TONES.length];
@@ -87,4 +90,17 @@ export function initialsOf(name: string): string {
 
 export function onlyDigits(value: string): string {
   return value.replace(/\D/g, '');
+}
+
+/** Места для клиента без точных цифр: «мест нет», «мало мест» (3 и меньше) или «есть места». */
+export function seatsHint(available: number | null | undefined): string {
+  if (!available || available <= 0) return 'мест нет';
+  return available <= 3 ? 'мало мест' : 'есть места';
+}
+
+/** «15.12 в 19:30» – для сроков оплаты */
+export function formatDeadline(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + ' в '
+    + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }

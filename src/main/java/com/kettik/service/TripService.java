@@ -38,7 +38,8 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class TripService {
 
-    static final Set<BookingStatus> ACTIVE = EnumSet.of(BookingStatus.NEW, BookingStatus.CONFIRMED, BookingStatus.PAID);
+    static final Set<BookingStatus> ACTIVE = EnumSet.of(BookingStatus.NEW, BookingStatus.CONFIRMED,
+            BookingStatus.PREPAID, BookingStatus.PAID);
 
     private final TripDateRepository tripDateRepository;
     private final BookingRepository bookingRepository;

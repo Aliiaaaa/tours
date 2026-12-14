@@ -7,7 +7,7 @@ import type { Account } from '../types';
 import { useGuest } from './GuestContext';
 import { LoginModal } from '../components/LoginModal';
 
-/** Куда перейти после входа. state — например, выбранный тур и дата для оформления. */
+/** Куда перейти после входа. state – например, выбранный тур и дата для оформления. */
 export interface AfterLogin {
   path: string;
   state?: unknown;
@@ -16,7 +16,7 @@ export interface AfterLogin {
 const NEXT_KEY = 'kettik.afterLogin';
 
 interface AccountContextValue {
-  /** undefined — ещё проверяем, null — гость, иначе — вошедший клиент */
+  /** undefined – ещё проверяем, null – гость, иначе – вошедший клиент */
   account: Account | null | undefined;
   setAccount: (account: Account | null) => void;
   refresh: () => Promise<Account | null>;
@@ -29,13 +29,13 @@ interface AccountContextValue {
 
 const AccountContext = createContext<AccountContextValue | null>(null);
 
-/** Для входа через Google страница уходит на google.com — куда вернуться, запоминаем в sessionStorage */
+/** Для входа через Google страница уходит на google.com – куда вернуться, запоминаем в sessionStorage */
 export function rememberAfterLogin(next: AfterLogin | undefined) {
   try {
     if (next) sessionStorage.setItem(NEXT_KEY, JSON.stringify(next));
     else sessionStorage.removeItem(NEXT_KEY);
   } catch {
-    // хранилище недоступно — после входа просто откроем профиль
+    // хранилище недоступно – после входа просто откроем профиль
   }
 }
 
@@ -61,7 +61,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setAccount(me);
       return me;
     } catch (e) {
-      // 401 — не вошёл (или вошёл менеджер, а не клиент). Другие ошибки тоже считаем «гость».
+      // 401 – не вошёл (или вошёл менеджер, а не клиент). Другие ошибки тоже считаем «гость».
       if (!(e instanceof ApiError) || e.status !== 401) console.warn(e);
       setAccount(null);
       return null;

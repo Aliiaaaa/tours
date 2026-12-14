@@ -9,10 +9,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.time.LocalTime;
 import java.util.List;
 
 /**
- * Менеджер добавляет новый тур. price = null означает «цена по запросу».
+ * Админ создаёт или меняет тур. price = null означает «цена по запросу».
  * guaranteedDeparture = true — едет при любом наборе (например, Узбекистан с фиксированными датами);
  * иначе тур «под набор», и выезд подтверждается, когда наберётся minGroupSize человек.
  */
@@ -48,6 +49,17 @@ public record CreateTourRequest(
 
         @Min(value = 1, message = "Минимум группы — хотя бы 1 человек")
         @Max(value = 100, message = "Минимум группы — не больше 100")
-        Integer minGroupSize
+        Integer minGroupSize,
+
+        /** Время сбора, например 07:00 (необязательно) */
+        LocalTime meetingTime,
+
+        /** Место сбора (необязательно) */
+        @Size(max = 200, message = "Место сбора — до 200 символов")
+        String meetingPoint,
+
+        /** Что не входит в стоимость (необязательно) */
+        @Size(max = 30, message = "Пунктов «Не входит» – не больше 30")
+        List<@Size(max = 200, message = "Пункт «Не входит» – до 200 символов") String> notIncluded
 ) {
 }

@@ -9,8 +9,10 @@ import com.kettik.controller.TourController;
 import com.kettik.dto.BookingResponse;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.BookingStatus;
+import com.kettik.entity.PaymentPlan;
 import com.kettik.entity.TripStatus;
 import com.kettik.service.AdminTourService;
+import com.kettik.service.TripReminderService;
 import com.kettik.service.BookingService;
 import com.kettik.service.TourService;
 import com.kettik.service.TripService;
@@ -68,11 +70,22 @@ class SecurityTest {
     private TripService tripService;
     @MockitoBean
     private AdminTourService adminTourService;
+    @MockitoBean
+    private TripReminderService tripReminderService;
 
     private static BookingResponse booking(BookingStatus status) {
         return new BookingResponse(1L, 1L, "Ала-Арча", LocalDate.of(2027, 3, 6), "Алия", "+996 555 123 456",
                 2, 1100, 2200, status, null, Instant.parse("2027-03-01T10:00:00Z"),
-                TripStatus.CONFIRMED, null, null, false);
+                TripStatus.CONFIRMED, null, null, false,
+                0, PaymentPlan.FULL, 2200, null, false, false, false, null, null);
+    }
+
+    // ---------- Предпросмотр тура – только для админа ----------
+
+    @Test
+    void preview_forClient_isForbidden() throws Exception {
+        mvc.perform(get("/api/admin/tours/1/preview").with(user("manager").roles("MANAGER")))
+                .andExpect(status().isForbidden());
     }
 
     // ---------- Кабинет менеджера закрыт ----------

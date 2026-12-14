@@ -1,5 +1,5 @@
 // Сюда возвращает Google после входа. Обновляем профиль и идём туда, откуда человек начал вход.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { takeAfterLogin, useAccount } from '../store/AccountContext';
 import { Loading } from '../components/States';
@@ -13,14 +13,19 @@ export function LoginDonePage() {
     error === 'google' ? 'Не получилось войти через Google. Попробуйте ещё раз.' : error
   );
 
+  // В режиме разработки React (StrictMode) запускает эффект дважды. Раньше второй запуск уже не находил,
+  // куда вернуться, и отправлял в профиль. Флаг в ref гарантирует: обрабатываем вход ровно один раз.
+  const handled = useRef(false);
+
   useEffect(() => {
+    if (handled.current) return;
+    handled.current = true;
+    const next = takeAfterLogin(); // забираем сразу, до запроса к серверу
     if (error) {
-      takeAfterLogin();
       void refresh();
       return;
     }
     void refresh().then((me) => {
-      const next = takeAfterLogin();
       if (me && next) navigate(next.path, { replace: true, state: next.state });
       else navigate('/profile', { replace: true });
     });

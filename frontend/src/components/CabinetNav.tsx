@@ -1,4 +1,4 @@
-// Пункты личного кабинета — используются и в меню шапки, и в боковой панели
+// Пункты личного кабинета – используются и в меню шапки, и в боковой панели
 import { NavLink } from 'react-router-dom';
 import { useGuest } from '../store/GuestContext';
 import { useAccount } from '../store/AccountContext';

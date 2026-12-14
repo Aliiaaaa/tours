@@ -1,7 +1,6 @@
 package com.kettik.service;
 
 import com.kettik.dto.AccountResponse;
-import com.kettik.dto.BookingResponse;
 import com.kettik.dto.UpdateAccountRequest;
 import com.kettik.entity.Booking;
 import com.kettik.entity.Customer;
@@ -181,12 +180,6 @@ public class CustomerService {
         if (phone == null || customer.getPhone() != null) return;
         if (customerRepository.findByPhone(phone).isPresent()) return; // номер чужого аккаунта — не трогаем
         customer.setUnverifiedPhone(phone);
-    }
-
-    public List<BookingResponse> bookings(Long customerId) {
-        return bookingRepository.findByCustomerIdOrderByCreatedAtDesc(customerId).stream()
-                .map(DtoMapper::toResponse)
-                .toList();
     }
 
     /** Объединить избранное из браузера с избранным в аккаунте (при входе). Несуществующие туры отбрасываем. */

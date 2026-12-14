@@ -76,7 +76,7 @@ public class GlobalExceptionHandler {
     /** Слишком большой файл (больше 5 МБ на фото или 30 МБ на всю загрузку) → 413. */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleTooLarge(MaxUploadSizeExceededException ex) {
-        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Файл слишком большой: максимум 5 МБ на фото");
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Файл слишком большой: фото – до 20 МБ, PDF – до 30 МБ");
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)

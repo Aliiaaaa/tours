@@ -22,14 +22,14 @@ function GuestView() {
         <div>
           <h2 style={{ margin: 0, fontSize: 20 }}>Войдите, чтобы покупать туры</h2>
           <p className="muted" style={{ margin: '6px 0 0' }}>
-            Пароль не нужен: вход через Telegram или Google. В профиле — все ваши брони, избранное и уведомления о выездах.
+            Пароль не нужен: вход через Telegram или Google. В профиле – все ваши брони, избранное и уведомления о выездах.
           </p>
         </div>
         <button type="button" className="btn" onClick={() => requireLogin()}>Войти</button>
       </div>
       <ul className="login-benefits">
-        <li>Брони и их статусы в одном месте — даже сделанные раньше на ваш номер</li>
-        <li>Если выезд отменят из-за погоды — сразу узнаете в Telegram</li>
+        <li>Брони и их статусы в одном месте – даже сделанные раньше на ваш номер</li>
+        <li>Если выезд отменят из-за погоды – сразу узнаете в Telegram</li>
         <li>Избранное сохраняется в аккаунте, а не только в этом браузере</li>
       </ul>
     </div>
@@ -49,7 +49,7 @@ function AccountView({ account }: { account: Account }) {
     api.authProviders().then((p) => setGoogleEnabled(p.google)).catch(() => undefined);
   }, []);
 
-  // Профиль обновился (например, привязали Telegram) — подставляем новые данные
+  // Профиль обновился (например, привязали Telegram) – подставляем новые данные
   useEffect(() => {
     setName(account.name ?? '');
     setPhone(account.phone ?? '');

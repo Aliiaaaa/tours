@@ -91,4 +91,15 @@ class TourServiceTest {
 
         assertThat(service.getDetails(5L).dates()).isEmpty();
     }
+
+    @Test
+    void draftTour_isHiddenFromClients_butAdminCanPreviewIt() {
+        Tour tour = tour(25000);
+        tour.unpublish(); // черновик
+        when(tripDateRepository.findByTourIdAndDepartureDateGreaterThanEqualOrderByDepartureDateAsc(5L, TODAY))
+                .thenReturn(List.of(new TripDate(tour, TODAY.plusDays(5), 18)));
+
+        assertThat(service.preview(5L).name()).isEqualTo("Ташкент-Самарканд-Бухара");
+        assertThatThrownBy(() -> service.getDetails(5L)).isInstanceOf(NotFoundException.class);
+    }
 }

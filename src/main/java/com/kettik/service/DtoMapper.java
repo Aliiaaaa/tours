@@ -12,6 +12,7 @@ import com.kettik.entity.TripDate;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.Optional;
 
 /**
@@ -67,7 +68,22 @@ final class DtoMapper {
                 dates.stream().map(DtoMapper::toResponse).toList(),
                 tour.isGuaranteedDeparture(),
                 tour.getMinGroupSize(),
-                tour.getPhotos().stream().map(DtoMapper::photoUrl).toList());
+                tour.getPhotos().stream().map(DtoMapper::photoUrl).toList(),
+                tour.getMeetingTime(),
+                tour.getMeetingPoint(),
+                List.copyOf(tour.getNotIncluded()),
+                tour.getProgramPdf() == null ? null : photoUrl(tour.getProgramPdf()),
+                programPages(tour));
+    }
+
+    /** Адреса картинок страниц PDF-программы по порядку (пусто, если PDF нет или он не превратился в картинки). */
+    static List<String> programPages(Tour tour) {
+        String pdf = tour.getProgramPdf();
+        if (pdf == null) return List.of();
+        String stem = pdf.substring(0, pdf.length() - 4);
+        return IntStream.rangeClosed(1, tour.getProgramPages())
+                .mapToObj(i -> photoUrl(PhotoStorage.pageName(stem, i)))
+                .toList();
     }
 
     /** Адрес, по которому браузер получит фото. */
@@ -89,8 +105,15 @@ final class DtoMapper {
                 date.getPeopleToGo());
     }
 
+    /** Бронь без расчёта действий клиента (для старых мест, где правила не нужны). */
     static BookingResponse toResponse(Booking booking) {
+        return toResponse(booking, null);
+    }
+
+    /** Бронь с правилами: сколько платить, до какого срока и что клиент может сделать сам. */
+    static BookingResponse toResponse(Booking booking, BookingPolicy policy) {
         TripDate date = booking.getTripDate();
+        BookingPolicy.ClientActions actions = policy == null ? null : policy.actions(booking);
         Tour tour = date.getTour();
         return new BookingResponse(
                 booking.getId(),
@@ -108,7 +131,16 @@ final class DtoMapper {
                 date.getStatus(),
                 date.getCancelReason(),
                 date.getCancelNote(),
-                booking.wasPaidBeforeTripCancel());
+                booking.wasPaidBeforeTripCancel(),
+                booking.getPaidAmount(),
+                booking.getPaymentPlan(),
+                policy == null ? booking.getTotalPrice() : policy.minimumPayment(booking),
+                booking.getPaymentDeadline(),
+                actions != null && actions.canCancel(),
+                actions != null && actions.canRequestRefund(),
+                actions != null && actions.canTransfer(),
+                actions == null ? null : actions.refundUntil(),
+                actions == null ? null : actions.transferUntil());
     }
 
     static ManagerTripResponse toManagerTrip(TripDate date, long activeBookings, boolean needsDecision, LocalDate decisionDeadline) {

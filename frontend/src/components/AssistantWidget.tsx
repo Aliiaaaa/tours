@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import { formatDay, formatSom, seatsWord } from '../lib/format';
+import { formatDay, formatSom, seatsHint } from '../lib/format';
 import type { ChatMessage, TourSummary } from '../types';
 import { Icon } from './Icon';
 
@@ -37,7 +37,7 @@ export function AssistantWidget() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Новые сообщения — прокручиваем чат вниз
+  // Новые сообщения – прокручиваем чат вниз
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [bubbles, sending]);
@@ -110,7 +110,7 @@ export function AssistantWidget() {
                     <span className="assistant-tour-meta">
                       {t.price ? formatSom(t.price) : 'Цена по запросу'}
                       {t.nextDeparture && t.nextAvailableSeats !== null &&
-                        ` · ${formatDay(t.nextDeparture)}, ${seatsWord(t.nextAvailableSeats)}`}
+                        ` · ${formatDay(t.nextDeparture)}, ${seatsHint(t.nextAvailableSeats)}`}
                     </span>
                   </Link>
                 ))}

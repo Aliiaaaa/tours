@@ -9,9 +9,11 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:8080',
       '/uploads': 'http://localhost:8080', // фото туров
-      // Вход через Google: адреса Spring Security
-      '/oauth2': 'http://localhost:8080',
-      '/login/oauth2': 'http://localhost:8080'
+      // Вход через Google: адреса Spring Security.
+      // changeOrigin: false — Spring видит адрес localhost:5173 и просит Google вернуть человека сюда же,
+      // а не на 8080. Иначе после входа терялось, куда вернуться (например, к оформлению брони).
+      '/oauth2': { target: 'http://localhost:8080', changeOrigin: false },
+      '/login/oauth2': { target: 'http://localhost:8080', changeOrigin: false }
     }
   },
   build: {

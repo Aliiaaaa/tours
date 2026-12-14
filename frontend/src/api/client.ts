@@ -19,7 +19,7 @@ function readCsrfToken(): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-/** Если cookie с токеном ещё нет (самый первый запрос) — получаем её любым GET-запросом */
+/** Если cookie с токеном ещё нет (самый первый запрос) – получаем её любым GET-запросом */
 async function ensureCsrfToken(): Promise<string | null> {
   let token = readCsrfToken();
   if (!token) {
@@ -50,7 +50,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     throw new ApiError('Нет связи с сервером. Проверьте, что бэкенд запущен.', 0);
   }
 
-  if (response.status === 204) return undefined as T; // «успешно, без содержимого» — например, выход
+  if (response.status === 204) return undefined as T; // «успешно, без содержимого» – например, выход
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
 
@@ -101,6 +101,14 @@ export const api = {
   accountBookings() {
     return request<Booking[]>('GET', '/api/account/bookings');
   },
+  /** Отменить свою бронь (до оплаты) или отказаться с возвратом (оплачена, за 7+ дней) */
+  cancelMyBooking(id: number) {
+    return request<Booking>('POST', `/api/account/bookings/${id}/cancel`);
+  },
+  /** Перенести свою бронь на другую дату того же тура (за 3+ дня) */
+  transferMyBooking(id: number, tripDateId: number) {
+    return request<Booking>('POST', `/api/account/bookings/${id}/transfer`, { tripDateId });
+  },
   mergeFavorites(tourIds: number[]) {
     return request<number[]>('POST', '/api/account/favorites/merge', tourIds);
   },
@@ -145,6 +153,10 @@ export const api = {
   confirmTrip(id: number) {
     return request<ManagerTrip>('POST', `/api/manager/trips/${id}/confirm`);
   },
+  /** Менеджер записывает полученную оплату */
+  recordPayment(id: number, amount: number) {
+    return request<Booking>('POST', `/api/manager/bookings/${id}/payments`, { amount });
+  },
   cancelTrip(id: number, reason: CancelReason, note: string) {
     return request<CancelTripResponse>('POST', `/api/manager/trips/${id}/cancel`, { reason, note });
   },
@@ -158,6 +170,9 @@ export const api = {
     publish: (id: number) => request<AdminTour>('POST', `/api/admin/tours/${id}/publish`),
     unpublish: (id: number) => request<AdminTour>('POST', `/api/admin/tours/${id}/unpublish`),
     remove: (id: number) => request<void>('DELETE', `/api/admin/tours/${id}`),
+    /** Несколько отдельных дат сразу (отмечены в календаре) */
+    addDates: (id: number, dates: string[], capacity: number) =>
+      request<ScheduleResult>('POST', `/api/admin/tours/${id}/dates/batch`, { dates, capacity }),
     addDate: (id: number, departureDate: string, capacity: number) =>
       request<AdminTour>('POST', `/api/admin/tours/${id}/dates`, { departureDate, capacity }),
     addSchedule: (id: number, from: string, to: string, daysOfWeek: DayOfWeek[], capacity: number) =>
@@ -170,8 +185,18 @@ export const api = {
       files.forEach((file) => form.append('files', file));
       return request<AdminTour>('POST', `/api/admin/tours/${id}/photos`, form);
     },
+    /** Как тур выглядит на сайте – работает и для черновика */
+    previewTour: (id: number | string) => request<TourDetails>('GET', `/api/admin/tours/${id}/preview`),
+    uploadProgramPdf: (id: number, file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return request<AdminTour>('POST', `/api/admin/tours/${id}/program-pdf`, form);
+    },
+    deleteProgramPdf: (id: number) => request<AdminTour>('DELETE', `/api/admin/tours/${id}/program-pdf`),
     deletePhoto: (id: number, name: string) =>
       request<AdminTour>('DELETE', `/api/admin/tours/${id}/photos/${encodeURIComponent(name)}`),
+    /** Отправить напоминания «завтра выезд» сейчас, не дожидаясь 19:00 */
+    runReminders: () => request<{ sent: number }>('POST', '/api/admin/reminders/run'),
     makeCover: (id: number, name: string) =>
       request<AdminTour>('POST', `/api/admin/tours/${id}/photos/${encodeURIComponent(name)}/cover`)
   }

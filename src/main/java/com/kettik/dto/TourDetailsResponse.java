@@ -3,6 +3,7 @@ package com.kettik.dto;
 import com.kettik.entity.Country;
 import com.kettik.entity.TourKind;
 
+import java.time.LocalTime;
 import java.util.List;
 
 /** Полная информация о туре для его страницы. photos — адреса фотографий, первая — обложка. */
@@ -22,6 +23,14 @@ public record TourDetailsResponse(
         List<TripDateResponse> dates,
         boolean guaranteedDeparture,
         int minGroupSize,
-        List<String> photos
+        List<String> photos,
+        LocalTime meetingTime,
+        String meetingPoint,
+        /** Что не входит в стоимость */
+        List<String> notIncluded,
+        /** Адрес PDF с программой или null */
+        String programPdf,
+        /** Картинки страниц PDF по порядку – их показываем на странице тура */
+        List<String> programPages
 ) {
 }

@@ -1,5 +1,7 @@
 package com.kettik.controller;
 
+import com.kettik.dto.TourDetailsResponse;
+import com.kettik.dto.AddDatesRequest;
 import com.kettik.dto.AdminTourResponse;
 import com.kettik.dto.CapacityRequest;
 import com.kettik.dto.CreateTourRequest;
@@ -7,6 +9,8 @@ import com.kettik.dto.CreateTripDateRequest;
 import com.kettik.dto.ScheduleRequest;
 import com.kettik.dto.ScheduleResult;
 import com.kettik.service.AdminTourService;
+import com.kettik.service.TourService;
+import com.kettik.service.TripReminderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -24,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 /** Админка туров. Доступна только роли ADMIN (см. SecurityConfig). */
 @RestController
@@ -31,9 +36,22 @@ import java.util.List;
 public class AdminController {
 
     private final AdminTourService adminTourService;
+    private final TripReminderService reminderService;
+    private final TourService tourService;
 
-    public AdminController(AdminTourService adminTourService) {
+    public AdminController(AdminTourService adminTourService, TripReminderService reminderService, TourService tourService) {
         this.adminTourService = adminTourService;
+        this.reminderService = reminderService;
+        this.tourService = tourService;
+    }
+
+    /**
+     * POST /api/admin/reminders/run — отправить напоминания «завтра выезд» прямо сейчас, не дожидаясь 19:00.
+     * Удобно для проверки. Повторно тем же клиентам не отправит. В ответе — сколько отправили.
+     */
+    @PostMapping("/reminders/run")
+    public Map<String, Integer> runReminders() {
+        return Map.of("sent", reminderService.sendTomorrowReminders());
     }
 
     // ---------- Туры ----------
@@ -86,6 +104,12 @@ public class AdminController {
         return adminTourService.addDate(id, request);
     }
 
+    /** POST /api/admin/tours/5/dates/batch – добавить несколько отдельных дат сразу ({"dates": [...], "capacity": 18}). */
+    @PostMapping("/tours/{id}/dates/batch")
+    public ScheduleResult addDates(@PathVariable Long id, @Valid @RequestBody AddDatesRequest request) {
+        return adminTourService.addDates(id, request);
+    }
+
     /** POST /api/admin/tours/5/schedule — создать выезды по дням недели. */
     @PostMapping("/tours/{id}/schedule")
     public ScheduleResult addSchedule(@PathVariable Long id, @Valid @RequestBody ScheduleRequest request) {
@@ -119,5 +143,22 @@ public class AdminController {
     @PostMapping("/tours/{id}/photos/{name}/cover")
     public AdminTourResponse makeCover(@PathVariable Long id, @PathVariable String name) {
         return adminTourService.makeCover(id, name);
+    }
+
+    /** GET /api/admin/tours/5/preview – как тур будет выглядеть на сайте (работает и для черновика). */
+    @GetMapping("/tours/{id}/preview")
+    public TourDetailsResponse preview(@PathVariable Long id) {
+        return tourService.preview(id);
+    }
+
+    /** POST /api/admin/tours/5/program-pdf – прикрепить PDF с программой (multipart, поле file). Старый заменяется. */
+    @PostMapping(value = "/tours/{id}/program-pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AdminTourResponse uploadProgramPdf(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
+        return adminTourService.uploadProgramPdf(id, file);
+    }
+
+    @DeleteMapping("/tours/{id}/program-pdf")
+    public AdminTourResponse deleteProgramPdf(@PathVariable Long id) {
+        return adminTourService.deleteProgramPdf(id);
     }
 }

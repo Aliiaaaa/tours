@@ -4,6 +4,7 @@ import com.kettik.dto.BookingResponse;
 import com.kettik.dto.CancelTripRequest;
 import com.kettik.dto.CancelTripResponse;
 import com.kettik.dto.ManagerTripResponse;
+import com.kettik.dto.PaymentRequest;
 import com.kettik.dto.TransferBookingRequest;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.BookingStatus;
@@ -64,6 +65,12 @@ public class ManagerController {
     }
 
     /** POST /api/manager/bookings/7/refund — возврат 100% по брони с отменённого выезда. */
+    /** POST /api/manager/bookings/5/payments {"amount": 3000} — записать полученную оплату. */
+    @PostMapping("/bookings/{id}/payments")
+    public BookingResponse recordPayment(@PathVariable Long id, @Valid @RequestBody PaymentRequest request) {
+        return bookingService.recordPayment(id, request.amount());
+    }
+
     @PostMapping("/bookings/{id}/refund")
     public BookingResponse refundBooking(@PathVariable Long id) {
         return bookingService.refund(id);

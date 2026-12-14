@@ -1,5 +1,5 @@
 // Окно входа: Telegram (через бота, как у P24) или Google.
-// mode="link" — привязать Telegram к уже открытому аккаунту (кнопка Google тогда не нужна).
+// mode="link" – привязать Telegram к уже открытому аккаунту (кнопка Google тогда не нужна).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../api/client';
@@ -27,7 +27,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
   const [step, setStep] = useState<TelegramStep>({ kind: 'idle' });
   const [error, setError] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
-  // onSuccess приходит новой функцией при каждой перерисовке — держим последнюю в ref, чтобы не перезапускать опрос
+  // onSuccess приходит новой функцией при каждой перерисовке – держим последнюю в ref, чтобы не перезапускать опрос
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
 
@@ -35,7 +35,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
     api.authProviders().then(setProviders).catch((e) => setError((e as Error).message));
   }, []);
 
-  // Esc закрывает окно; фокус сразу в окно — удобно с клавиатуры и для экранных дикторов
+  // Esc закрывает окно; фокус сразу в окно – удобно с клавиатуры и для экранных дикторов
   useEffect(() => {
     dialogRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -45,7 +45,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // Пока ждём человека в Telegram — раз в 2 секунды спрашиваем сервер
+  // Пока ждём человека в Telegram – раз в 2 секунды спрашиваем сервер
   const waitingToken = step.kind === 'waiting' ? step.token : null;
   useEffect(() => {
     if (!waitingToken) return;
@@ -79,7 +79,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
 
   async function startTelegram() {
     setError('');
-    // Новую вкладку открываем сразу по клику — иначе браузер посчитает её всплывающей рекламой и заблокирует
+    // Новую вкладку открываем сразу по клику – иначе браузер посчитает её всплывающей рекламой и заблокирует
     const tab = providers?.telegramDevMode ? null : window.open('about:blank', '_blank');
     setStep({ kind: 'starting' });
     try {
@@ -95,7 +95,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
   }
 
   function startGoogle() {
-    // Страница уйдёт на google.com и вернётся на /login/done — запоминаем, куда идти дальше
+    // Страница уйдёт на google.com и вернётся на /login/done – запоминаем, куда идти дальше
     rememberAfterLogin(next ?? { path: location.pathname + location.search });
     window.location.href = '/oauth2/authorization/google';
   }
@@ -112,7 +112,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
             ? 'Подтвердите номер через бота: старые брони на этот номер появятся в профиле, а уведомления будут приходить в Telegram.'
             : next?.path === '/checkout'
               ? 'Войдите, чтобы оформить бронь. Она сохранится в профиле, а уведомления придут в Telegram.'
-              : 'Брони, избранное и уведомления — в одном аккаунте. Пароль не нужен.'}
+              : 'Брони, избранное и уведомления – в одном аккаунте. Пароль не нужен.'}
         </p>
 
         {!providers && !error && <p className="muted small">Загружаем…</p>}
@@ -130,7 +130,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
               </button>
             )}
             {!providers.telegram && !providers.google && (
-              <p className="alert" role="alert">Вход пока не настроен. Напишите менеджеру в WhatsApp — оформим бронь.</p>
+              <p className="alert" role="alert">Вход пока не настроен. Напишите менеджеру в WhatsApp – оформим бронь.</p>
             )}
           </div>
         )}
@@ -139,7 +139,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
           <div className="login-wait" role="status">
             <span className="spinner" aria-hidden="true" />
             <div>
-              <strong>{step.botOpened ? 'Бот открыт — нажмите «📱 Поделиться номером»' : 'Откройте бота в Telegram и нажмите «Start»'}</strong>
+              <strong>{step.botOpened ? 'Бот открыт – нажмите «📱 Поделиться номером»' : 'Откройте бота в Telegram и нажмите «Start»'}</strong>
               <p className="muted small" style={{ margin: '4px 0 0' }}>
                 Как только вы поделитесь номером, эта страница обновится сама.
               </p>
@@ -160,7 +160,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
 
         {providers && step.kind !== 'waiting' && (
           <p className="muted small" style={{ margin: 0 }}>
-            Через Telegram мы получим только ваше имя и номер телефона{mode === 'login' && providers.google ? ', через Google — имя и почту' : ''}.
+            Через Telegram мы получим только ваше имя и номер телефона{mode === 'login' && providers.google ? ', через Google – имя и почту' : ''}.
           </p>
         )}
       </div>
@@ -168,7 +168,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
   );
 }
 
-/** Режим разработки: бот ещё не подключён — подтверждаем вход номером прямо на сайте. */
+/** Режим разработки: бот ещё не подключён – подтверждаем вход номером прямо на сайте. */
 function DevConfirm({ token, onError }: { token: string; onError: (message: string) => void }) {
   const [phone, setPhone] = useState('+996 ');
   const [name, setName] = useState('');
@@ -191,7 +191,7 @@ function DevConfirm({ token, onError }: { token: string; onError: (message: stri
   return (
     <form className="form dev-login" onSubmit={submit}>
       <p className="hint-box" style={{ margin: 0 }}>
-        Режим разработки: Telegram-бот ещё не подключён. Введите номер — так сайт проверит вход без бота.
+        Режим разработки: Telegram-бот ещё не подключён. Введите номер – так сайт проверит вход без бота.
         С настоящим ботом этого окна не будет.
       </p>
       <div className="field">

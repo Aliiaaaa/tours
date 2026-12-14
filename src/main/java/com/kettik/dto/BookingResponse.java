@@ -2,6 +2,7 @@ package com.kettik.dto;
 
 import com.kettik.entity.BookingStatus;
 import com.kettik.entity.CancelReason;
+import com.kettik.entity.PaymentPlan;
 import com.kettik.entity.TripStatus;
 
 import java.time.Instant;
@@ -28,6 +29,21 @@ public record BookingResponse(
         TripStatus tripStatus,
         CancelReason cancelReason,
         String cancelNote,
-        boolean paidBeforeTripCancel
+        boolean paidBeforeTripCancel,
+        /** Сколько уже заплачено */
+        int paidAmount,
+        PaymentPlan paymentPlan,
+        /** Сколько нужно внести, чтобы бронь не сгорела (предоплата или вся сумма) */
+        int minimumPayment,
+        /** До какого момента внести оплату; null — оплата внесена */
+        Instant paymentDeadline,
+        /** Клиент может отменить бронь сам (ещё не оплачена) */
+        boolean canCancel,
+        /** Клиент может отказаться с возвратом денег (оплачена, до выезда 7+ дней) */
+        boolean canRequestRefund,
+        /** Клиент может перенести на другую дату (до выезда 3+ дня) */
+        boolean canTransfer,
+        LocalDate refundUntil,
+        LocalDate transferUntil
 ) {
 }

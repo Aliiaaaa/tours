@@ -55,6 +55,14 @@ public class TourService {
         return DtoMapper.toDetails(tour, dates);
     }
 
+    /**
+     * Предпросмотр для админа: страница тура такой, какой её увидят клиенты, –
+     * даже если тур ещё черновик или скрыт. Клиентам этот метод недоступен (только /api/admin).
+     */
+    public TourDetailsResponse preview(Long tourId) {
+        return DtoMapper.toDetails(findTour(tourId), upcomingDates(tourId));
+    }
+
     /** Что выезжает в выбранный день (для «Расписания на неделю»). */
     public List<ScheduleItemResponse> scheduleForDay(LocalDate date) {
         return tripDateRepository.findScheduleForDay(date).stream()

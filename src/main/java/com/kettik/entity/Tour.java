@@ -15,6 +15,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -92,6 +93,28 @@ public class Tour {
     @Column(name = "item")
     private List<String> included = new ArrayList<>();
 
+    /** Время сбора в день выезда (например, 07:00). null — менеджер сообщит сам. */
+    private LocalTime meetingTime;
+
+    /** Место сбора: «ЖД вокзал Бишкек-2, у главного входа». */
+    @Column(length = 200)
+    private String meetingPoint;
+
+    /** Чего нет в стоимости: перелёт, еда в дороге, снаряжение... */
+    @ElementCollection
+    @CollectionTable(name = "tour_not_included", joinColumns = @JoinColumn(name = "tour_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "item")
+    private List<String> notIncluded = new ArrayList<>();
+
+    /** Программа тура в PDF (имя файла в папке uploads) или null. */
+    @Column(length = 100)
+    private String programPdf;
+
+    /** Сколько страниц PDF удалось превратить в картинки (0 – показываем только кнопки «Открыть» и «Скачать»). */
+    @Column(columnDefinition = "integer default 0")
+    private Integer programPages = 0;
+
     protected Tour() {
         // нужен для JPA
     }
@@ -129,6 +152,24 @@ public class Tour {
         if (included != null) {
             this.included.addAll(included);
         }
+    }
+
+    public void setMeeting(LocalTime meetingTime, String meetingPoint) {
+        this.meetingTime = meetingTime;
+        this.meetingPoint = meetingPoint;
+    }
+
+    public void setNotIncluded(List<String> items) {
+        this.notIncluded.clear();
+        if (items != null) this.notIncluded.addAll(items);
+    }
+
+    /** Прикрепить PDF с программой и число его страниц-картинок. Возвращает имя старого файла (удалить с диска) или null. */
+    public String replaceProgramPdf(String fileName, int pages) {
+        String old = this.programPdf;
+        this.programPdf = fileName;
+        this.programPages = fileName == null ? 0 : pages;
+        return old;
     }
 
     public void publish() {
@@ -187,6 +228,11 @@ public class Tour {
     public boolean isPublished() { return published; }
     public List<String> getPhotos() { return photos; }
     public int getMinGroupSize() { return minGroupSize; }
+    public LocalTime getMeetingTime() { return meetingTime; }
+    public String getMeetingPoint() { return meetingPoint; }
+    public List<String> getNotIncluded() { return notIncluded; }
+    public String getProgramPdf() { return programPdf; }
+    public int getProgramPages() { return programPages == null ? 0 : programPages; }
 
     public void setName(String name) { this.name = name; }
     public void setPrice(Integer price) { this.price = price; }

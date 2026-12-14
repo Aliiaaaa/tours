@@ -1,6 +1,7 @@
 package com.kettik.repository;
 
 import com.kettik.entity.TripDate;
+import com.kettik.entity.TripStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -47,4 +48,7 @@ public interface TripDateRepository extends JpaRepository<TripDate, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from TripDate d where d.id = :id")
     Optional<TripDate> findByIdForUpdate(@Param("id") Long id);
+
+    /** Выезды на конкретный день с нужным статусом (для напоминаний «завтра выезд»). */
+    List<TripDate> findByDepartureDateAndStatus(LocalDate departureDate, TripStatus status);
 }

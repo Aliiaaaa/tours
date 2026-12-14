@@ -20,7 +20,7 @@ interface GuestContextValue extends GuestData {
   toggleFav: (tourId: number) => void;
   rememberBooking: (booking: SavedBooking, name: string) => void;
   saveProfile: (name: string, phone: string) => void;
-  /** Заменить избранное целиком — когда пришло избранное из аккаунта */
+  /** Заменить избранное целиком – когда пришло избранное из аккаунта */
   replaceFavs: (tourIds: number[]) => void;
 }
 
@@ -53,7 +53,7 @@ export function GuestProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(guest));
     } catch {
-      // браузер может запретить хранилище (например, приватный режим) — работаем без него
+      // браузер может запретить хранилище (например, приватный режим) – работаем без него
     }
   }, [guest]);
 
@@ -70,7 +70,7 @@ export function GuestProvider({ children }: { children: ReactNode }) {
     setGuest((g) => ({
       ...g,
       bookings: [...g.bookings, booking],
-      // Если профиль пустой — запоминаем имя и телефон, чтобы в следующий раз не вводить
+      // Если профиль пустой – запоминаем имя и телефон, чтобы в следующий раз не вводить
       name: g.name || name,
       phone: g.phone || booking.phone
     }));

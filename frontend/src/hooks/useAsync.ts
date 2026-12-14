@@ -1,5 +1,5 @@
 // Загрузка данных с сервера: возвращает { data, error, loading, reload }.
-// deps — от чего зависит запрос (например, выбранная страна): при их изменении запрос повторяется.
+// deps – от чего зависит запрос (например, выбранная страна): при их изменении запрос повторяется.
 import { useCallback, useEffect, useState, type DependencyList } from 'react';
 
 export function useAsync<T>(load: () => Promise<T>, deps: DependencyList) {

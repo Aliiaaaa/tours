@@ -17,7 +17,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 export function App() {
   return (
     <Routes>
-      {/* Страницы сайта для клиентов — внутри общей раскладки с шапкой и подвалом */}
+      {/* Страницы сайта для клиентов – внутри общей раскладки с шапкой и подвалом */}
       <Route element={<Layout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/schedule" element={<SchedulePage />} />
@@ -33,7 +33,7 @@ export function App() {
         <Route path="/contacts" element={<InfoPage page="contacts" />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
-      {/* Кабинет менеджера — со своей шапкой */}
+      {/* Кабинет менеджера – со своей шапкой */}
       <Route path="/manager" element={<ManagerPage />} />
     </Routes>
   );
