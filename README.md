@@ -36,6 +36,8 @@ Bean Validation, JUnit 5, Mockito, AssertJ, Maven.
 5. Сборка для «боевого» запуска: `npm run build` — готовый сайт попадёт в
    `src/main/resources/static`, и тогда всё работает с одного адреса http://localhost:8080
 6. Примеры запросов к API — в файле `requests.http`.
+7. **Swagger** — все адреса API на одной странице, их можно попробовать прямо в браузере:
+   http://localhost:8080/swagger-ui.html (выключить на боевом сервере: `KETTIK_SWAGGER=false`).
 
 ### Вход для сотрудников
 
@@ -363,6 +365,6 @@ Organizer 1 ── * Tour 1 ── * TripDate 1 ── * Booking
 ## Что дальше
 
 - [ ] интеграционные тесты с реальной базой (Testcontainers)
-- [ ] Swagger / OpenAPI документация
+- [x] Swagger / OpenAPI документация
 - [ ] миграции базы через Flyway (сейчас таблицы создаёт Hibernate, `ddl-auto=update`)
 - [ ] уменьшение фото на сервере (сейчас хранятся как загружены)
