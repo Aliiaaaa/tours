@@ -2,6 +2,11 @@ package com.kettik.controller;
 
 import com.kettik.dto.ChangePasswordRequest;
 import com.kettik.dto.CurrentUserResponse;
+import com.kettik.dto.EmailLoginResponse;
+import com.kettik.entity.Customer;
+import com.kettik.security.CustomerAuthentication;
+import com.kettik.service.CustomerService;
+import org.springframework.security.authentication.DisabledException;
 import com.kettik.entity.Staff;
 import com.kettik.service.StaffService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -37,6 +42,7 @@ import java.util.Optional;
 /**
  * Вход менеджера.
  * POST /api/auth/login  — проверить логин и пароль, запомнить вход в сессии;
+ * POST /api/auth/email-login — общий вход по почте из окна «Войти» на сайте: сотрудник или клиент;
  * GET  /api/auth/me     — кто сейчас вошёл (401, если никто);
  * POST /api/auth/password — сотрудник меняет свой пароль;
  * POST /api/auth/logout — выход (его обрабатывает сам Spring Security, см. SecurityConfig).
@@ -49,14 +55,17 @@ public class AuthController {
     private final LoginAttemptLimiter attemptLimiter;
     /** Сотрудники из базы. В тестах веб-слоя сервиса нет – тогда работают только встроенные входы. */
     private final ObjectProvider<StaffService> staffService;
+    /** Клиенты с паролем. В тестах веб-слоя сервиса нет – тогда по почте входят только сотрудники. */
+    private final ObjectProvider<CustomerService> customerService;
     private final SecurityContextHolderStrategy contextHolder = SecurityContextHolder.getContextHolderStrategy();
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
     public AuthController(AuthenticationManager authenticationManager, LoginAttemptLimiter attemptLimiter,
-                          ObjectProvider<StaffService> staffService) {
+                          ObjectProvider<StaffService> staffService, ObjectProvider<CustomerService> customerService) {
         this.authenticationManager = authenticationManager;
         this.attemptLimiter = attemptLimiter;
         this.staffService = staffService;
+        this.customerService = customerService;
     }
 
     @PostMapping("/login")
@@ -76,18 +85,59 @@ public class AuthController {
         }
         attemptLimiter.reset(login.username());
         staffService.ifAvailable(staff -> staff.recordLogin(authentication.getName()));
+        remember(authentication, request, response);
+        return toResponse(authentication);
+    }
 
+    /**
+     * Окно «Войти» на сайте: одна форма «почта + пароль» для всех.
+     * Сначала проверяем сотрудников (админ, менеджеры) – если подошло, сайт откроет кабинет.
+     * Иначе ищем клиента с такой почтой и паролем. Ничего не подошло – «Неверный логин или пароль»,
+     * без уточнений, чтобы не подсказывать, есть ли такая почта.
+     */
+    @PostMapping("/email-login")
+    public EmailLoginResponse emailLogin(@Valid @RequestBody LoginRequest login,
+                                         HttpServletRequest request, HttpServletResponse response) {
+        String username = login.username().trim();
+        if (attemptLimiter.isBlocked(username)) {
+            throw new TooManyAttemptsException("Слишком много неудачных попыток. Попробуйте через 5 минут");
+        }
+        try {
+            Authentication staff = authenticationManager.authenticate(
+                    UsernamePasswordAuthenticationToken.unauthenticated(username, login.password()));
+            attemptLimiter.reset(username);
+            staffService.ifAvailable(s -> s.recordLogin(staff.getName()));
+            remember(staff, request, response);
+            return EmailLoginResponse.staff(toResponse(staff));
+        } catch (DisabledException e) {
+            throw e; // доступ сотрудника отключён – так и говорим
+        } catch (AuthenticationException notStaff) {
+            CustomerService customers = customerService.getIfAvailable();
+            if (customers != null) {
+                try {
+                    Customer customer = customers.loginWithPassword(username, login.password());
+                    attemptLimiter.reset(username);
+                    remember(new CustomerAuthentication(customer.getId()), request, response);
+                    return EmailLoginResponse.customer(customers.account(customer.getId()));
+                } catch (AuthenticationException ignored) {
+                    // не клиент или неверный пароль – ниже общая ошибка
+                }
+            }
+            attemptLimiter.recordFailure(username);
+            throw notStaff;
+        }
+    }
+
+    /** Запомнить вход в сессии – дальше Spring Security узнаёт человека по cookie. */
+    private void remember(Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
         // Защита от фиксации сессии: после входа у сессии новый идентификатор
         if (request.getSession(false) != null) {
             request.changeSessionId();
         }
-        // Запоминаем вход в сессии — дальше Spring Security узнаёт менеджера по cookie
         SecurityContext context = contextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         contextHolder.setContext(context);
         contextRepository.saveContext(context, request, response);
-
-        return toResponse(authentication);
     }
 
     @GetMapping("/me")

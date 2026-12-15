@@ -73,8 +73,9 @@ function CheckoutForm({ draft, account }: { draft: CheckoutState; account: Accou
 
     // Быстрая проверка в браузере (сервер всё равно проверит ещё раз)
     const errors: Record<string, string> = {};
-    if (!name.trim()) errors.customerName = 'Укажите имя';
-    if (!phone.trim()) errors.phone = 'Укажите телефон';
+    // ФИО и номер WhatsApp обязательны: по ним менеджер оформляет бронь и связывается с туристом
+    if (name.trim().split(/\s+/).filter(Boolean).length < 2) errors.customerName = 'Укажите ФИО: хотя бы фамилию и имя';
+    if (phone.replace(/\D/g, '').length < 9) errors.phone = 'Укажите номер WhatsApp полностью';
     setFieldErrors(errors);
     if (Object.keys(errors).length) return;
 
@@ -107,8 +108,8 @@ function CheckoutForm({ draft, account }: { draft: CheckoutState; account: Accou
       <div className="checkout-layout">
         <form className="form" onSubmit={submit} noValidate>
           <div className="field">
-            <label htmlFor="f-name" className="label">Имя и фамилия</label>
-            <input id="f-name" name="customerName" autoComplete="name" placeholder="Как к вам обращаться"
+            <label htmlFor="f-name" className="label">ФИО</label>
+            <input id="f-name" name="customerName" autoComplete="name" placeholder="Садыкова Айгерим Бакытовна"
               value={name} onChange={(e) => setName(e.target.value)} className={fieldErrors.customerName ? 'invalid' : ''} />
             <span className="error">{fieldErrors.customerName ?? ''}</span>
           </div>

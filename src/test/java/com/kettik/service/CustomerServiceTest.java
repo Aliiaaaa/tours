@@ -194,4 +194,66 @@ class CustomerServiceTest {
 
         assertThat(service.mergeFavorites(7L, List.of(2L, 99L))).containsExactly(1L, 2L);
     }
+
+    // ---------- Регистрация и вход по почте ----------
+
+    @Test
+    void register_savesHashedPasswordAndUnverifiedPhone() {
+        Customer c = service.register(" Садыкова Айгерим ", "+996 555 12 34 56", " Aigerim@Gmail.com ", "secret123");
+
+        assertThat(c.getName()).isEqualTo("Садыкова Айгерим");
+        assertThat(c.getEmail()).isEqualTo("aigerim@gmail.com");
+        assertThat(c.getPhone()).isEqualTo("+996555123456");
+        assertThat(c.isPhoneVerified()).isFalse();
+        assertThat(c.getPasswordHash()).isNotEqualTo("secret123").startsWith("$2");
+        assertThat(c.isProfileComplete()).isTrue();
+    }
+
+    @Test
+    void register_requiresSurnameAndName() {
+        assertThatThrownBy(() -> service.register("Айгерим", "+996555123456", "a@gmail.com", "secret123"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ФИО");
+    }
+
+    @Test
+    void register_takenEmail_isRejected() {
+        when(customerRepository.findByEmailIgnoreCase("a@gmail.com")).thenReturn(Optional.of(customer(9, "Кто-то")));
+
+        assertThatThrownBy(() -> service.register("Садыкова Айгерим", "+996555123456", "A@gmail.com", "secret123"))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("уже зарегистрирована");
+    }
+
+    @Test
+    void loginWithPassword_checksPassword() {
+        Customer c = service.register("Садыкова Айгерим", "+996555123456", "a@gmail.com", "secret123");
+        when(customerRepository.findByEmailIgnoreCase("a@gmail.com")).thenReturn(Optional.of(c));
+
+        assertThat(service.loginWithPassword(" a@gmail.com ", "secret123")).isSameAs(c);
+        assertThatThrownBy(() -> service.loginWithPassword("a@gmail.com", "wrong-pass"))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+    }
+
+    @Test
+    void googleLogin_foundByEmail_removesPasswordSetBySomeoneElse() {
+        Customer c = service.register("Садыкова Айгерим", "+996555123456", "a@gmail.com", "secret123");
+        when(customerRepository.findByGoogleSub("g-1")).thenReturn(Optional.empty());
+        when(customerRepository.findByEmailIgnoreCase("a@gmail.com")).thenReturn(Optional.of(c));
+
+        service.loginWithGoogle("g-1", "a@gmail.com", "Айгерим");
+
+        assertThat(c.getPasswordHash()).isNull();
+        assertThat(c.getGoogleSub()).isEqualTo("g-1");
+    }
+
+    @Test
+    void profileComplete_needsSurnameNameAndPhone() {
+        Customer c = customer(3, "Айгерим");
+        assertThat(c.isProfileComplete()).isFalse();
+        c.setName("Садыкова Айгерим");
+        assertThat(c.isProfileComplete()).isFalse(); // нет телефона
+        c.setUnverifiedPhone("+996555123456");
+        assertThat(c.isProfileComplete()).isTrue();
+    }
 }

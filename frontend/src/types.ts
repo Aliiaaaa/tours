@@ -304,6 +304,24 @@ export interface Account {
   googleLinked: boolean;
   notificationsEnabled: boolean;
   favorites: number[];
+  /** Есть пароль для входа по почте */
+  passwordLogin: boolean;
+  /** Указаны ФИО (фамилия и имя) и номер WhatsApp. Нет – просим дополнить профиль. */
+  profileComplete: boolean;
+}
+
+/** Вход по почте из окна «Войти»: сотрудник (откроем кабинет) или клиент */
+export interface EmailLoginResult {
+  kind: 'STAFF' | 'CUSTOMER';
+  user: CurrentUser | null;
+  account: Account | null;
+}
+
+export interface RegisterRequest {
+  name: string;
+  phone: string;
+  email: string;
+  password: string;
 }
 
 export interface AuthProviders {

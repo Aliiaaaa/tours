@@ -9,6 +9,10 @@ import com.kettik.exception.NotFoundException;
 import com.kettik.repository.BookingRepository;
 import com.kettik.repository.CustomerRepository;
 import com.kettik.repository.TourRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Аккаунты клиентов: вход через Telegram и Google, профиль, избранное, «мои брони».
+ * Аккаунты клиентов: вход через Telegram, Google или по почте с паролем, профиль, избранное, «мои брони».
  *
  * Главное правило: брони привязаны к номеру телефона. Когда номер подтверждён через Telegram,
  * все брони на этот номер, сделанные раньше без аккаунта, переходят в аккаунт — история не теряется.
@@ -31,12 +35,62 @@ public class CustomerService {
     private final CustomerRepository customerRepository;
     private final BookingRepository bookingRepository;
     private final TourRepository tourRepository;
+    /** Тот же шифровальщик паролей, что у сотрудников (BCrypt). В unit-тестах – свой. */
+    private PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public CustomerService(CustomerRepository customerRepository, BookingRepository bookingRepository,
                            TourRepository tourRepository) {
         this.customerRepository = customerRepository;
         this.bookingRepository = bookingRepository;
         this.tourRepository = tourRepository;
+    }
+
+    @Autowired(required = false)
+    public void setPasswordEncoder(PasswordEncoder passwordEncoder) {
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /**
+     * Регистрация по почте. ФИО и номер WhatsApp обязательны – по ним менеджер оформляет бронь.
+     * Номер не подтверждён (его никто не проверял), поэтому старые брони на этот номер в аккаунт не переходят.
+     */
+    @Transactional
+    public Customer register(String fullName, String rawPhone, String rawEmail, String password) {
+        String name = blankToNull(fullName);
+        if (name == null || name.split("\\s+").length < 2) {
+            throw new IllegalArgumentException("Укажите ФИО: хотя бы фамилию и имя");
+        }
+        String phone = PhoneNumbers.normalize(rawPhone);
+        if (phone == null || phone.length() < 10) {
+            throw new IllegalArgumentException("Укажите номер WhatsApp полностью");
+        }
+        String email = normalizeEmail(rawEmail);
+        if (customerRepository.findByEmailIgnoreCase(email).isPresent()) {
+            throw new BookingException("Эта почта уже зарегистрирована – войдите");
+        }
+        if (customerRepository.findByPhone(phone).isPresent()) {
+            throw new BookingException("Этот номер уже привязан к другому аккаунту – войдите в него");
+        }
+        Customer customer = new Customer(name);
+        customer.setEmailLogin(email, passwordEncoder.encode(password));
+        customer.setUnverifiedPhone(phone);
+        return customerRepository.save(customer);
+    }
+
+    /** Вход по почте и паролю. Неверно – одна и та же ошибка, чтобы не подсказывать, есть ли такая почта. */
+    public Customer loginWithPassword(String rawEmail, String password) {
+        String email = rawEmail == null ? "" : rawEmail.trim();
+        return customerRepository.findByEmailIgnoreCase(email)
+                .filter(c -> c.getPasswordHash() != null && passwordEncoder.matches(password, c.getPasswordHash()))
+                .orElseThrow(() -> new BadCredentialsException("Неверная почта или пароль"));
+    }
+
+    static String normalizeEmail(String raw) {
+        String email = raw == null ? "" : raw.trim().toLowerCase();
+        if (!email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+            throw new IllegalArgumentException("Проверьте почту");
+        }
+        return email;
     }
 
     /** Данные, которые прислал Telegram после «Поделиться номером». */
@@ -89,9 +143,15 @@ public class CustomerService {
     /** Вход через Google: по постоянному id Google, потом по почте, иначе новый аккаунт. */
     @Transactional
     public Customer loginWithGoogle(String sub, String email, String name) {
-        Customer customer = customerRepository.findByGoogleSub(sub)
+        Optional<Customer> bySub = customerRepository.findByGoogleSub(sub);
+        Customer customer = bySub
                 .or(() -> email == null ? Optional.empty() : customerRepository.findByEmailIgnoreCase(email))
                 .orElseGet(() -> new Customer(blankToNull(name)));
+        if (bySub.isEmpty() && customer.getId() != null) {
+            // Нашли аккаунт только по почте: пароль к нему мог задать кто угодно, знавший адрес.
+            // Google подтвердил хозяина почты – чужой пароль убираем
+            customer.clearPassword();
+        }
         customer.linkGoogle(sub, email);
         if (customer.getName() == null) customer.setName(blankToNull(name));
         return customerRepository.save(customer);
@@ -251,7 +311,8 @@ public class CustomerService {
     static AccountResponse toResponse(Customer c) {
         return new AccountResponse(c.getId(), c.getName(), c.getPhone(), c.isPhoneVerified(), c.getEmail(),
                 c.getTelegramChatId() != null, c.getTelegramUsername(), c.getGoogleSub() != null,
-                c.isNotificationsEnabled(), new ArrayList<>(c.getFavorites()));
+                c.isNotificationsEnabled(), new ArrayList<>(c.getFavorites()),
+                c.getPasswordHash() != null, c.isProfileComplete());
     }
 
     private static String blankToNull(String value) {

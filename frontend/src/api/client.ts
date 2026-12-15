@@ -1,6 +1,6 @@
 // Всё общение с бэкендом в одном месте.
 // Если сервер вернул ошибку, бросаем ApiError с понятным сообщением из ErrorResponse.
-import type { Report, BookingEvent, StaffMember, StaffRole, Account, AuthProviders, TelegramStart, TelegramStatus, AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
+import type { Report, BookingEvent, StaffMember, StaffRole, Account, AuthProviders, TelegramStart, TelegramStatus, AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary, EmailLoginResult, RegisterRequest } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -124,6 +124,14 @@ export const api = {
   // Вход менеджера
   me() {
     return request<CurrentUser>('GET', '/api/auth/me');
+  },
+  /** Окно «Войти»: почта + пароль. Сервер сам понимает, сотрудник это или клиент. */
+  emailLogin(email: string, password: string) {
+    return request<EmailLoginResult>('POST', '/api/auth/email-login', { username: email, password });
+  },
+  /** Регистрация клиента по почте – сразу и вход */
+  register(body: RegisterRequest) {
+    return request<Account>('POST', '/api/auth/customer/register', body);
   },
   login(username: string, password: string) {
     return request<CurrentUser>('POST', '/api/auth/login', { username, password });

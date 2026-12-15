@@ -6,6 +6,7 @@ import { api, ApiError } from '../api/client';
 import type { Account } from '../types';
 import { useGuest } from './GuestContext';
 import { LoginModal } from '../components/LoginModal';
+import { CompleteProfileModal, profileDismissed } from '../components/CompleteProfileModal';
 
 /** Куда перейти после входа. state – например, выбранный тур и дата для оформления. */
 export interface AfterLogin {
@@ -54,6 +55,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const guest = useGuest();
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [modal, setModal] = useState<{ mode: 'login' | 'link'; next?: AfterLogin } | null>(null);
+  // «Почти готово»: после входа через Google или Telegram не хватает ФИО или номера WhatsApp
+  const [askProfile, setAskProfile] = useState(false);
+  useEffect(() => {
+    setAskProfile(!!account && !account.profileComplete && !profileDismissed(account.id));
+  }, [account]);
 
   const refresh = useCallback(async () => {
     try {
@@ -123,6 +129,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             if (next) navigate(next.path, { state: next.state });
           }}
         />
+      )}
+      {!modal && askProfile && account && (
+        <CompleteProfileModal account={account} onSaved={setAccount} onClose={() => setAskProfile(false)} />
       )}
     </AccountContext.Provider>
   );

@@ -792,3 +792,15 @@ tr.row-off td { color: var(--muted); }
 .drawer-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .drawer-history li { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
 .drawer textarea { width: 100%; font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--input); border-radius: 12px; resize: vertical; }
+
+/* Окно входа: почта + пароль, «или», регистрация */
+.login-email { gap: 4px; }
+.login-email .btn { margin-top: 6px; }
+.login-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.login-switch { margin: 0; text-align: center; font-size: 14px; color: var(--text-2); }
+.btn-link-inline { padding: 0; border: 0; background: none; color: var(--green); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.btn-link-inline:hover { color: var(--green-dark, #003D1F); }
+.modal-back { position: absolute; top: 12px; left: 12px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: var(--bg-soft); cursor: pointer; font-size: 18px; color: var(--text-2); }
+.modal-back:hover { background: var(--line); }
+.modal .form { flex: none; gap: 12px; }

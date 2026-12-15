@@ -13,6 +13,10 @@ public record AccountResponse(
         String telegramUsername,
         boolean googleLinked,
         boolean notificationsEnabled,
-        List<Long> favorites
+        List<Long> favorites,
+        /** Есть ли пароль для входа по почте */
+        boolean passwordLogin,
+        /** Указаны ли ФИО (фамилия и имя) и номер WhatsApp. Нет – сайт попросит дополнить профиль. */
+        boolean profileComplete
 ) {
 }

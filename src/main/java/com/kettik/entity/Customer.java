@@ -51,6 +51,10 @@ public class Customer {
     @Column(length = 64, unique = true)
     private String googleSub;
 
+    /** Пароль для входа по почте (хэш BCrypt, сам пароль не храним). null – входит только через Telegram или Google. */
+    @Column(length = 100)
+    private String passwordHash;
+
     @Column(nullable = false, columnDefinition = "boolean default true")
     private boolean notificationsEnabled = true;
 
@@ -100,6 +104,25 @@ public class Customer {
         this.email = email;
     }
 
+    /** Регистрация по почте: почта и хэш пароля. */
+    public void setEmailLogin(String email, String passwordHash) {
+        this.email = email;
+        this.passwordHash = passwordHash;
+    }
+
+    /**
+     * Убрать пароль. Нужно, когда в аккаунт с этой почтой вошли через Google: Google подтвердил, что почта
+     * принадлежит этому человеку, а пароль мог задать кто угодно, кто знал адрес почты.
+     */
+    public void clearPassword() {
+        this.passwordHash = null;
+    }
+
+    /** ФИО (хотя бы фамилия и имя) и номер WhatsApp – без них бронировать нельзя. */
+    public boolean isProfileComplete() {
+        return phone != null && name != null && name.trim().split("\\s+").length >= 2;
+    }
+
     public void replaceFavorites(Set<Long> tourIds) {
         favorites.clear();
         tourIds.stream().limit(MAX_FAVORITES).forEach(favorites::add);
@@ -113,6 +136,7 @@ public class Customer {
     public Long getTelegramChatId() { return telegramChatId; }
     public String getTelegramUsername() { return telegramUsername; }
     public String getGoogleSub() { return googleSub; }
+    public String getPasswordHash() { return passwordHash; }
     public boolean isNotificationsEnabled() { return notificationsEnabled; }
     public Set<Long> getFavorites() { return favorites; }
     public Instant getCreatedAt() { return createdAt; }

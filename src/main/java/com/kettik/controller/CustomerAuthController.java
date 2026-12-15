@@ -1,7 +1,11 @@
 package com.kettik.controller;
 
 import com.kettik.dto.AuthProvidersResponse;
+import com.kettik.dto.AccountResponse;
 import com.kettik.dto.DevTelegramConfirmRequest;
+import com.kettik.dto.RegisterRequest;
+import com.kettik.exception.BookingException;
+import com.kettik.service.StaffService;
 import com.kettik.dto.TelegramStartResponse;
 import com.kettik.dto.TelegramStatusResponse;
 import com.kettik.entity.Customer;
@@ -35,6 +39,7 @@ import java.util.Set;
 /**
  * Вход клиентов.
  *  GET  /api/auth/customer/providers         — какие способы входа включены;
+ *  POST /api/auth/customer/register          — регистрация по почте (ФИО, WhatsApp, почта, пароль) и сразу вход;
  *  POST /api/auth/customer/telegram/start    — начать вход через Telegram (получить ссылку на бота);
  *  GET  /api/auth/customer/telegram/status   — сайт спрашивает, подтвердил ли человек вход в боте;
  *  POST /api/auth/customer/telegram/dev-confirm — только режим разработки (бот не настроен);
@@ -54,15 +59,31 @@ public class CustomerAuthController {
     private final CustomerService customerService;
     private final SessionSignIn sessionSignIn;
     private final ObjectProvider<ClientRegistrationRepository> googleClients;
+    private final ObjectProvider<StaffService> staffService;
 
     public CustomerAuthController(TelegramSettings telegram, TelegramLoginService loginService,
                                   CustomerService customerService, SessionSignIn sessionSignIn,
-                                  ObjectProvider<ClientRegistrationRepository> googleClients) {
+                                  ObjectProvider<ClientRegistrationRepository> googleClients,
+                                  ObjectProvider<StaffService> staffService) {
         this.telegram = telegram;
         this.loginService = loginService;
         this.customerService = customerService;
         this.sessionSignIn = sessionSignIn;
         this.googleClients = googleClients;
+        this.staffService = staffService;
+    }
+
+    /** Регистрация по почте. Почту сотрудника занять нельзя: по ней в окне «Войти» открывается кабинет. */
+    @PostMapping("/register")
+    public AccountResponse register(@Valid @RequestBody RegisterRequest body,
+                                    HttpServletRequest request, HttpServletResponse response) {
+        StaffService staff = staffService.getIfAvailable();
+        if (staff != null && staff.findByLogin(body.email().trim()).isPresent()) {
+            throw new BookingException("Эта почта уже используется – выберите другую");
+        }
+        Customer customer = customerService.register(body.name(), body.phone(), body.email(), body.password());
+        sessionSignIn.signIn(new CustomerAuthentication(customer.getId()), request, response);
+        return customerService.account(customer.getId());
     }
 
     @GetMapping("/providers")

@@ -279,6 +279,31 @@ class SecurityTest {
     }
 
     @Test
+    void emailLogin_staff_opensCabinetSession() throws Exception {
+        when(bookingService.list(null)).thenReturn(List.of());
+
+        MvcResult login = mvc.perform(post("/api/auth/email-login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\" admin \",\"password\":\"admin-pass\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("STAFF"))
+                .andExpect(jsonPath("$.user.username").value("admin"))
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+
+        mvc.perform(get("/api/manager/bookings").session(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    void emailLogin_unknownEmail_returns401() throws Exception {
+        // В тестах веб-слоя клиентов нет – значит, не подошло никому
+        mvc.perform(post("/api/auth/email-login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"nobody@gmail.com\",\"password\":\"whatever1\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Неверный логин или пароль"));
+    }
+
+    @Test
     void me_withoutLogin_returns401() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
     }
