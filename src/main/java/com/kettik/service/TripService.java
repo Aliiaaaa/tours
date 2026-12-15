@@ -5,7 +5,9 @@ import com.kettik.dto.CancelTripRequest;
 import com.kettik.dto.CancelTripResponse;
 import com.kettik.dto.ManagerTripResponse;
 import com.kettik.entity.Booking;
+import com.kettik.entity.BookingEventType;
 import com.kettik.entity.BookingStatus;
+import com.kettik.entity.CancelReason;
 import com.kettik.entity.TripDate;
 import com.kettik.entity.TripStatus;
 import com.kettik.exception.NotFoundException;
@@ -13,6 +15,7 @@ import com.kettik.repository.BookingRepository;
 import com.kettik.repository.TripDateRepository;
 import com.kettik.telegram.ClientMessages;
 import com.kettik.telegram.TelegramNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,14 +70,31 @@ public class TripService {
                 .toList();
     }
 
+    /** История действий с бронями. Через сеттер: в unit-тестах её нет – тогда ничего не записываем. */
+    private BookingHistory history;
+
+    @Autowired(required = false)
+    public void setHistory(BookingHistory history) {
+        this.history = history;
+    }
+
+    private static String reasonText(CancelReason reason) {
+        return switch (reason) {
+            case WEATHER -> "погода";
+            case LOW_DEMAND -> "не набралась группа";
+            case OTHER -> "другая причина";
+        };
+    }
+
     @Transactional
     public ManagerTripResponse confirm(Long tripDateId) {
         TripDate trip = findForUpdate(tripDateId);
         boolean wasConfirmed = trip.getStatus() == TripStatus.CONFIRMED;
         trip.confirm();
         if (!wasConfirmed) {
-            bookingRepository.findByTripDateIdAndStatusIn(tripDateId, ACTIVE)
-                    .stream().filter(b -> b.getCustomer() != null)
+            List<Booking> bookings = bookingRepository.findByTripDateIdAndStatusIn(tripDateId, ACTIVE);
+            if (history != null) bookings.forEach(b -> history.record(b, BookingEventType.TRIP_CONFIRMED, "Выезд подтверждён"));
+            bookings.stream().filter(b -> b.getCustomer() != null)
                     .forEach(b -> notifier.notify(b.getCustomer(), ClientMessages.tripConfirmed(b)));
         }
         return toManagerTrip(trip);
@@ -88,6 +108,10 @@ public class TripService {
         String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
         trip.cancel(request.reason(), note); // бросит ошибку, если выезд уже отменён или гарантирован
         affected.forEach(Booking::markTripCancelled);
+        if (history != null) {
+            affected.forEach(b -> history.record(b, BookingEventType.TRIP_CANCELLED, "Выезд отменён: " + reasonText(request.reason())
+                    + (note == null ? "" : " (" + note + ")")));
+        }
         affected.stream().filter(b -> b.getCustomer() != null)
                 .forEach(b -> notifier.notify(b.getCustomer(), ClientMessages.tripCancelled(b, request.reason(), note)));
 

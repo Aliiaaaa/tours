@@ -4,6 +4,7 @@ import com.kettik.dto.BookingResponse;
 import com.kettik.dto.CreateBookingRequest;
 import com.kettik.dto.UpdateBookingRequest;
 import com.kettik.entity.Booking;
+import com.kettik.entity.BookingEventType;
 import com.kettik.entity.BookingStatus;
 import com.kettik.entity.Customer;
 import com.kettik.entity.PaymentPlan;
@@ -15,6 +16,7 @@ import com.kettik.repository.BookingRepository;
 import com.kettik.repository.TripDateRepository;
 import com.kettik.telegram.ClientMessages;
 import com.kettik.telegram.TelegramNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,6 +67,26 @@ public class BookingService {
         this.policy = policy;
     }
 
+
+    /**
+     * История действий с бронями (кто подтвердил, кто записал оплату).
+     * Подключается отдельно, через сеттер: в unit-тестах её нет – тогда просто ничего не записываем.
+     */
+    private BookingHistory history;
+
+    @Autowired(required = false)
+    public void setHistory(BookingHistory history) {
+        this.history = history;
+    }
+
+    private void log(Booking booking, BookingEventType type, String text) {
+        log(booking, type, null, text);
+    }
+
+    private void log(Booking booking, BookingEventType type, Integer amount, String text) {
+        if (history != null) history.record(booking, type, amount, text);
+    }
+
     /** Бронь без аккаунта (используется в тестах и для старых сценариев). */
     @Transactional
     public BookingResponse create(CreateBookingRequest request) {
@@ -113,6 +135,8 @@ public class BookingService {
         // Без оплаты бронь держится 2 дня (но не дольше начала дня выезда), потом сгорит — см. expireUnpaid()
         booking.setPaymentTerms(plan, policy.paymentDeadline(clock.instant(), tripDate.getDepartureDate()));
         Booking saved = bookingRepository.save(booking);
+        log(saved, BookingEventType.CREATED, "Бронь создана: " + saved.getPeople() + " чел., "
+                + (plan == PaymentPlan.PREPAYMENT ? "предоплата" : "полная оплата"));
         if (customerId != null) {
             Customer customer = customerService.find(customerId);
             saved.attachTo(customer);
@@ -139,6 +163,12 @@ public class BookingService {
         Booking booking = findBooking(bookingId);
         BookingStatus newStatus = request.status();
 
+        // Статус тот же – меняется только заметка. Так заметку можно оставить у любой брони,
+        // даже с предоплатой, возвратом или отменённым выездом
+        if (newStatus == booking.getStatus()) {
+            saveNote(booking, request.managerNote());
+            return toResponse(booking);
+        }
         if (booking.getStatus() == BookingStatus.TRIP_CANCELLED || booking.getStatus() == BookingStatus.REFUNDED
                 || booking.getStatus() == BookingStatus.REFUND_REQUESTED) {
             throw new BookingException("По этой брони нужен перенос или возврат — статус вручную не меняется");
@@ -157,15 +187,31 @@ public class BookingService {
             tripDate.releaseSeats(booking.getPeople());
         }
 
+        BookingStatus oldStatus = booking.getStatus();
+        int paidBefore = booking.getPaidAmount();
         if (newStatus == BookingStatus.PAID && booking.getStatus() != BookingStatus.PAID) {
             booking.markFullyPaid(); // «Оплачено» вручную = вся сумма получена
         } else {
             booking.setStatus(newStatus);
         }
-        if (request.managerNote() != null) {
-            booking.setManagerNote(request.managerNote().trim());
+        if (oldStatus != booking.getStatus()) {
+            String change = "Статус: " + BookingHistory.statusName(oldStatus) + " → " + BookingHistory.statusName(booking.getStatus());
+            int received = booking.getPaidAmount() - paidBefore; // «Оплачена» вручную – значит, получили остаток
+            if (received > 0) {
+                log(booking, BookingEventType.PAYMENT, received, change + " (получено " + received + " сом)");
+            } else {
+                log(booking, booking.getStatus() == BookingStatus.CANCELLED ? BookingEventType.CANCELLED : BookingEventType.STATUS, change);
+            }
         }
+        saveNote(booking, request.managerNote());
         return toResponse(booking);
+    }
+
+    private void saveNote(Booking booking, String note) {
+        if (note != null && !Objects.equals(note.trim(), booking.getManagerNote())) {
+            booking.setManagerNote(note.trim());
+            log(booking, BookingEventType.NOTE, "Изменён комментарий");
+        }
     }
 
     /**
@@ -199,6 +245,7 @@ public class BookingService {
         booking.transferTo(newDate);
         booking.setManagerNote(appendNote(booking.getManagerNote(),
                 "Перенесено с " + oldDate.getDepartureDate().format(DAY) + " (выезд отменён)"));
+        log(booking, BookingEventType.TRANSFER, "Перенесено с " + oldDate.getDepartureDate().format(DAY) + " на " + newDate.getDepartureDate().format(DAY));
         return toResponse(booking);
     }
 
@@ -215,6 +262,7 @@ public class BookingService {
         String note = amount == 0 ? "Бронь закрыта, оплаты не было"
                 : (tripCancelled ? "Возврат 100%: " : "Возврат: ") + amount + " сом";
         booking.setManagerNote(appendNote(booking.getManagerNote(), note));
+        log(booking, BookingEventType.REFUND, amount, note);
         if (amount > 0) notifier.notify(booking.getCustomer(), ClientMessages.refunded(booking, amount));
         return toResponse(booking);
     }
@@ -238,6 +286,7 @@ public class BookingService {
         booking.recordPayment(amount, policy.minimumPayment(booking));
         booking.setManagerNote(appendNote(booking.getManagerNote(),
                 "Получено " + amount + " сом (" + LocalDate.now(clock).format(DAY) + ")"));
+        log(booking, BookingEventType.PAYMENT, amount, "Записана оплата " + amount + " сом (всего " + booking.getPaidAmount() + " из " + booking.getTotalPrice() + ")");
         notifier.notify(booking.getCustomer(), ClientMessages.paymentReceived(booking, amount));
         return toResponse(booking);
     }
@@ -256,6 +305,7 @@ public class BookingService {
             lockDate(booking.getTripDate().getId()).releaseSeats(booking.getPeople());
             booking.markExpired();
             booking.setManagerNote(appendNote(booking.getManagerNote(), "Отменена автоматически: не оплачена вовремя"));
+            log(booking, BookingEventType.EXPIRED, "Отменена автоматически: не оплачена вовремя");
             notifier.notify(booking.getCustomer(), ClientMessages.bookingExpired(booking));
             expired++;
         }
@@ -281,12 +331,14 @@ public class BookingService {
             lockDate(booking.getTripDate().getId()).releaseSeats(booking.getPeople());
             booking.setStatus(BookingStatus.CANCELLED);
             booking.setManagerNote(appendNote(booking.getManagerNote(), "Клиент отменил бронь на сайте"));
+            log(booking, BookingEventType.CANCELLED, "Отменил(а) бронь на сайте");
             notifier.notify(booking.getCustomer(), ClientMessages.cancelledByClient(booking));
         } else if (actions.canRequestRefund()) {
             lockDate(booking.getTripDate().getId()).releaseSeats(booking.getPeople());
             booking.requestRefund();
             booking.setManagerNote(appendNote(booking.getManagerNote(),
                     "Клиент отказался на сайте — вернуть " + booking.refundAmount() + " сом"));
+            log(booking, BookingEventType.REFUND_REQUEST, "Отказался на сайте – нужно вернуть " + booking.refundAmount() + " сом");
             notifier.notify(booking.getCustomer(), ClientMessages.refundRequested(booking, booking.refundAmount()));
         } else if (booking.isActive() && actions.canTransfer()) {
             throw new BookingException("Вернуть деньги можно не позже чем за " + policy.refundDays()
@@ -333,6 +385,7 @@ public class BookingService {
         booking.setManagerNote(appendNote(booking.getManagerNote(),
                 "Клиент перенёс с " + oldDate.getDepartureDate().format(DAY) + " на " + newDate.getDepartureDate().format(DAY)));
         notifier.notify(booking.getCustomer(), ClientMessages.transferredByClient(booking));
+        log(booking, BookingEventType.TRANSFER, "Перенёс(ла) на сайте с " + oldDate.getDepartureDate().format(DAY) + " на " + newDate.getDepartureDate().format(DAY));
         return toResponse(booking);
     }
 

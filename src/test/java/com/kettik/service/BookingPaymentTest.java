@@ -250,4 +250,18 @@ class BookingPaymentTest {
         assertThat(r.refundUntil()).isEqualTo(TODAY.plusDays(3));
         assertThat(r.transferUntil()).isEqualTo(TODAY.plusDays(7));
     }
+
+    @Test
+    void payment_isWrittenToHistory_withWhoDidIt() {
+        BookingHistory history = org.mockito.Mockito.mock(BookingHistory.class);
+        service.setHistory(history);
+        Booking b = myBooking(date(oneDay, 10L, 10), 1, 5L);
+
+        service.recordPayment(5L, 1000);
+
+        verify(history).record(org.mockito.ArgumentMatchers.eq(b),
+                org.mockito.ArgumentMatchers.eq(com.kettik.entity.BookingEventType.PAYMENT),
+                org.mockito.ArgumentMatchers.eq(1000),
+                org.mockito.ArgumentMatchers.contains("Записана оплата 1000 сом"));
+    }
 }

@@ -115,6 +115,14 @@ export interface Booking {
   canTransfer: boolean;
   refundUntil: string | null;
   transferUntil: string | null;
+  /** Про выезд – кабинет менеджера группирует брони по выездам и фильтрует по стране и длительности */
+  tripDateId: number;
+  country: Country;
+  durationDays: number;
+  tripCapacity: number;
+  tripBookedSeats: number;
+  minGroupSize: number;
+  guaranteedDeparture: boolean;
 }
 
 export interface CreateBookingRequest {
@@ -138,10 +146,56 @@ export interface AssistantResponse {
   aiPowered: boolean;
 }
 
-/** CurrentUserResponse – вошедший менеджер */
+/** CurrentUserResponse – вошедший сотрудник */
 export interface CurrentUser {
   username: string;
   roles: string[];
+  /** Имя сотрудника (у встроенного входа – логин) */
+  name: string;
+  /** Личный аккаунт из базы – может сам сменить пароль */
+  staffAccount: boolean;
+  /** Вошёл по временному паролю от админа – сначала нужно придумать свой */
+  mustChangePassword: boolean;
+}
+
+export type StaffRole = 'MANAGER' | 'ADMIN';
+
+/** ReportResponse – отчёт за период */
+export interface Report {
+  from: string;
+  to: string;
+  newBookings: number;
+  newPeople: number;
+  newBookingsSum: number;
+  payments: number;
+  paymentsSum: number;
+  refunds: number;
+  refundsSum: number;
+  cancelled: number;
+  expired: number;
+  tripCancelledBookings: number;
+  byStaff: { name: string; payments: number; paymentsSum: number; actions: number }[];
+  byTour: { tourName: string; bookings: number; people: number; sum: number }[];
+}
+
+/** BookingEventResponse – запись истории брони: кто и что сделал */
+export interface BookingEvent {
+  at: string;
+  /** Имя сотрудника, «Клиент» или «Система» */
+  actor: string;
+  text: string;
+}
+
+/** StaffResponse – сотрудник в админке */
+export interface StaffMember {
+  id: number;
+  name: string;
+  email: string;
+  role: StaffRole;
+  active: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
 }
 
 /** ManagerTripResponse – выезд в кабинете менеджера */

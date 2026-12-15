@@ -40,6 +40,11 @@ public class GlobalExceptionHandler {
     }
 
     /** Неверный логин или пароль. Не уточняем, что именно неверно, — чтобы не подсказывать взломщику. */
+    @ExceptionHandler(org.springframework.security.authentication.DisabledException.class)
+    public ResponseEntity<ErrorResponse> handleDisabled(org.springframework.security.authentication.DisabledException ex) {
+        return build(HttpStatus.UNAUTHORIZED, "Ваш доступ отключён – обратитесь к администратору");
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErrorResponse> handleAuthentication(AuthenticationException ex) {
         return build(HttpStatus.UNAUTHORIZED, "Неверный логин или пароль");

@@ -1,6 +1,10 @@
 package com.kettik.controller;
 
+import com.kettik.dto.ChangePasswordRequest;
 import com.kettik.dto.CurrentUserResponse;
+import com.kettik.entity.Staff;
+import com.kettik.service.StaffService;
+import org.springframework.beans.factory.ObjectProvider;
 import com.kettik.dto.ErrorResponse;
 import com.kettik.dto.LoginRequest;
 import com.kettik.exception.TooManyAttemptsException;
@@ -27,10 +31,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Optional;
+
 /**
  * Вход менеджера.
  * POST /api/auth/login  — проверить логин и пароль, запомнить вход в сессии;
  * GET  /api/auth/me     — кто сейчас вошёл (401, если никто);
+ * POST /api/auth/password — сотрудник меняет свой пароль;
  * POST /api/auth/logout — выход (его обрабатывает сам Spring Security, см. SecurityConfig).
  */
 @RestController
@@ -39,12 +47,16 @@ public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final LoginAttemptLimiter attemptLimiter;
+    /** Сотрудники из базы. В тестах веб-слоя сервиса нет – тогда работают только встроенные входы. */
+    private final ObjectProvider<StaffService> staffService;
     private final SecurityContextHolderStrategy contextHolder = SecurityContextHolder.getContextHolderStrategy();
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
-    public AuthController(AuthenticationManager authenticationManager, LoginAttemptLimiter attemptLimiter) {
+    public AuthController(AuthenticationManager authenticationManager, LoginAttemptLimiter attemptLimiter,
+                          ObjectProvider<StaffService> staffService) {
         this.authenticationManager = authenticationManager;
         this.attemptLimiter = attemptLimiter;
+        this.staffService = staffService;
     }
 
     @PostMapping("/login")
@@ -63,6 +75,7 @@ public class AuthController {
             throw e; // GlobalExceptionHandler превратит в 401 «Неверный логин или пароль»
         }
         attemptLimiter.reset(login.username());
+        staffService.ifAvailable(staff -> staff.recordLogin(authentication.getName()));
 
         // Защита от фиксации сессии: после входа у сессии новый идентификатор
         if (request.getSession(false) != null) {
@@ -87,9 +100,23 @@ public class AuthController {
         return ResponseEntity.ok(toResponse(authentication));
     }
 
-    private static CurrentUserResponse toResponse(Authentication authentication) {
-        return new CurrentUserResponse(
-                authentication.getName(),
-                authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList());
+    /** Сотрудник меняет свой пароль (в том числе временный от админа при первом входе). */
+    @PostMapping("/password")
+    public CurrentUserResponse changePassword(@Valid @RequestBody ChangePasswordRequest request, Authentication authentication) {
+        StaffService staff = staffService.getIfAvailable();
+        if (staff == null) {
+            throw new IllegalStateException("Смена пароля сейчас недоступна");
+        }
+        staff.changeOwnPassword(authentication.getName(), request.currentPassword(), request.newPassword());
+        return toResponse(authentication);
+    }
+
+    private CurrentUserResponse toResponse(Authentication authentication) {
+        List<String> roles = authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
+        Optional<Staff> staff = Optional.ofNullable(staffService.getIfAvailable())
+                .flatMap(service -> service.findByLogin(authentication.getName()));
+        return staff
+                .map(s -> new CurrentUserResponse(s.getEmail(), roles, s.getName(), true, s.isMustChangePassword()))
+                .orElseGet(() -> new CurrentUserResponse(authentication.getName(), roles));
     }
 }

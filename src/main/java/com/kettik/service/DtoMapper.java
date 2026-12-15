@@ -140,7 +140,14 @@ final class DtoMapper {
                 actions != null && actions.canRequestRefund(),
                 actions != null && actions.canTransfer(),
                 actions == null ? null : actions.refundUntil(),
-                actions == null ? null : actions.transferUntil());
+                actions == null ? null : actions.transferUntil(),
+                date.getId(),
+                tour.getCountry(),
+                tour.getDurationDays(),
+                date.getCapacity(),
+                date.getBookedSeats(),
+                tour.getMinGroupSize(),
+                tour.isGuaranteedDeparture());
     }
 
     static ManagerTripResponse toManagerTrip(TripDate date, long activeBookings, boolean needsDecision, LocalDate decisionDeadline) {

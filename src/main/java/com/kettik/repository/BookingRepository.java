@@ -56,5 +56,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("delete from Booking b where b.tripDate.id = :tripDateId")
     int deleteAllByTripDateId(@Param("tripDateId") Long tripDateId);
 
+    /** Брони, созданные за период – для отчёта. */
+    List<Booking> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
+
     long countByTripDateIdAndStatusIn(Long tripDateId, Collection<BookingStatus> statuses);
 }

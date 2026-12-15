@@ -2,6 +2,9 @@ package com.kettik.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kettik.dto.ErrorResponse;
+import com.kettik.entity.Staff;
+import com.kettik.entity.StaffRole;
+import com.kettik.repository.StaffRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,15 +21,18 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
 import java.io.IOException;
+import java.util.Optional;
 
 /**
  * Настройки безопасности.
@@ -50,13 +56,15 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper,
                                                    ObjectProvider<ClientRegistrationRepository> googleClients,
-                                                   ObjectProvider<GoogleLoginSuccessHandler> googleSuccess) throws Exception {
+                                                   ObjectProvider<GoogleLoginSuccessHandler> googleSuccess,
+                                                   ObjectProvider<StaffRepository> staffRepository) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // Отменить выезд может только админ; менеджер видит метку «Нужно решение», но решает админ
                         .requestMatchers(HttpMethod.POST, "/api/manager/trips/*/cancel").hasRole("ADMIN")
                         .requestMatchers("/api/manager/**").hasRole("MANAGER")
+                        .requestMatchers("/api/auth/password").hasRole("MANAGER")
                         // Покупка и профиль — только после входа клиента (Telegram или Google)
                         .requestMatchers(HttpMethod.POST, "/api/bookings").hasRole("CUSTOMER")
                         .requestMatchers("/api/account/**", "/api/auth/customer/google/link").hasRole("CUSTOMER")
@@ -86,6 +94,10 @@ public class SecurityConfig {
                     .successHandler(googleSuccess.getObject())
                     .failureHandler((request, response, e) -> response.sendRedirect("/login/done?error=google")));
         }
+        // Отключённый сотрудник и сотрудник с временным паролем – см. StaffAccessFilter
+        http.addFilterBefore(new StaffAccessFilter(staffRepository,
+                        (response, status, message) -> writeError(response, objectMapper, HttpStatus.valueOf(status), message)),
+                AuthorizationFilter.class);
         return http.build();
     }
 
@@ -96,11 +108,14 @@ public class SecurityConfig {
     }
 
     /**
-     * Две учётные записи из настроек: менеджер (заявки и выезды) и админ (ещё и туры).
-     * Позже пользователей можно перенести в базу.
+     * Кто может войти в кабинет:
+     *  - сотрудники из базы (таблица staff) – у каждого свой вход: почта + пароль, их добавляет админ;
+     *  - две встроенные учётные записи из настроек – главный админ (запасной вход, чтобы никогда не потерять доступ)
+     *    и общий менеджер (старый вариант, его можно отключить, когда у всех будут свои аккаунты).
      */
     @Bean
-    public UserDetailsService userDetailsService(@Value("${kettik.manager.username:manager}") String username,
+    public UserDetailsService userDetailsService(ObjectProvider<StaffRepository> staffRepository,
+                                                 @Value("${kettik.manager.username:manager}") String username,
                                                  @Value("${kettik.manager.password:" + DEV_PASSWORD + "}") String password,
                                                  @Value("${kettik.admin.username:admin}") String adminUsername,
                                                  @Value("${kettik.admin.password:" + DEV_ADMIN_PASSWORD + "}") String adminPassword,
@@ -114,7 +129,7 @@ public class SecurityConfig {
         if (username.equalsIgnoreCase(adminUsername)) {
             throw new IllegalStateException("Логины менеджера и администратора должны различаться");
         }
-        return new InMemoryUserDetailsManager(
+        InMemoryUserDetailsManager builtIn = new InMemoryUserDetailsManager(
                 User.withUsername(username)
                         .password(passwordEncoder.encode(password))
                         .roles("MANAGER")
@@ -123,6 +138,25 @@ public class SecurityConfig {
                         .password(passwordEncoder.encode(adminPassword))
                         .roles("ADMIN", "MANAGER")
                         .build());
+        return login -> {
+            StaffRepository repository = staffRepository.getIfAvailable(); // в тестах веб-слоя базы нет
+            if (repository != null && login != null) {
+                Optional<Staff> staff = repository.findByEmail(Staff.normalizeEmail(login));
+                if (staff.isPresent()) {
+                    return toUserDetails(staff.get());
+                }
+            }
+            return builtIn.loadUserByUsername(login);
+        };
+    }
+
+    private static UserDetails toUserDetails(Staff staff) {
+        String[] roles = staff.getRole() == StaffRole.ADMIN ? new String[]{"ADMIN", "MANAGER"} : new String[]{"MANAGER"};
+        return User.withUsername(staff.getEmail())
+                .password(staff.getPasswordHash())
+                .roles(roles)
+                .disabled(!staff.isActive())
+                .build();
     }
 
     /** Проверяет логин и пароль — используется в AuthController. */

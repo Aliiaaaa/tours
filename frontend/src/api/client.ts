@@ -1,6 +1,6 @@
 // Всё общение с бэкендом в одном месте.
 // Если сервер вернул ошибку, бросаем ApiError с понятным сообщением из ErrorResponse.
-import type { Account, AuthProviders, TelegramStart, TelegramStatus, AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
+import type { Report, BookingEvent, StaffMember, StaffRole, Account, AuthProviders, TelegramStart, TelegramStatus, AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -128,6 +128,10 @@ export const api = {
   login(username: string, password: string) {
     return request<CurrentUser>('POST', '/api/auth/login', { username, password });
   },
+  /** Сотрудник меняет свой пароль (в том числе временный при первом входе) */
+  changePassword(currentPassword: string, newPassword: string) {
+    return request<CurrentUser>('POST', '/api/auth/password', { currentPassword, newPassword });
+  },
   logout() {
     return request<void>('POST', '/api/auth/logout');
   },
@@ -152,6 +156,18 @@ export const api = {
   },
   confirmTrip(id: number) {
     return request<ManagerTrip>('POST', `/api/manager/trips/${id}/confirm`);
+  },
+  /** Настройки кабинета: реквизиты для шаблонов сообщений */
+  managerSettings() {
+    return request<{ paymentDetails: string }>('GET', '/api/manager/settings');
+  },
+  /** Отчёт за период (даты включительно) */
+  report(from: string, to: string) {
+    return request<Report>('GET', `/api/manager/report?from=${from}&to=${to}`);
+  },
+  /** История брони: кто и когда что делал */
+  bookingHistory(id: number) {
+    return request<BookingEvent[]>('GET', `/api/manager/bookings/${id}/history`);
   },
   /** Менеджер записывает полученную оплату */
   recordPayment(id: number, amount: number) {
@@ -185,6 +201,13 @@ export const api = {
       files.forEach((file) => form.append('files', file));
       return request<AdminTour>('POST', `/api/admin/tours/${id}/photos`, form);
     },
+    staff: () => request<StaffMember[]>('GET', '/api/admin/staff'),
+    createStaff: (data: { name: string; email: string; role: StaffRole; password: string }) =>
+      request<StaffMember>('POST', '/api/admin/staff', data),
+    updateStaff: (id: number, data: { name?: string; role?: StaffRole; active?: boolean }) =>
+      request<StaffMember>('PATCH', `/api/admin/staff/${id}`, data),
+    resetStaffPassword: (id: number, password: string) =>
+      request<StaffMember>('POST', `/api/admin/staff/${id}/password`, { password }),
     /** Как тур выглядит на сайте – работает и для черновика */
     previewTour: (id: number | string) => request<TourDetails>('GET', `/api/admin/tours/${id}/preview`),
     uploadProgramPdf: (id: number, file: File) => {

@@ -2,6 +2,7 @@ package com.kettik.dto;
 
 import com.kettik.entity.BookingStatus;
 import com.kettik.entity.CancelReason;
+import com.kettik.entity.Country;
 import com.kettik.entity.PaymentPlan;
 import com.kettik.entity.TripStatus;
 
@@ -44,6 +45,16 @@ public record BookingResponse(
         /** Клиент может перенести на другую дату (до выезда 3+ дня) */
         boolean canTransfer,
         LocalDate refundUntil,
-        LocalDate transferUntil
+        LocalDate transferUntil,
+        /* Дальше – про выезд, чтобы кабинет менеджера группировал брони по выездам и фильтровал */
+        Long tripDateId,
+        Country country,
+        int durationDays,
+        /** Сколько всего мест на выезде и сколько занято */
+        int tripCapacity,
+        int tripBookedSeats,
+        /** Минимум людей, чтобы выезд состоялся (для «под набор»), и гарантирован ли выезд */
+        int minGroupSize,
+        boolean guaranteedDeparture
 ) {
 }

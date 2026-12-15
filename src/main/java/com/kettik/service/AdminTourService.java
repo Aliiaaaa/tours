@@ -14,11 +14,13 @@ import com.kettik.entity.Tour;
 import com.kettik.entity.TripDate;
 import com.kettik.exception.BookingException;
 import com.kettik.exception.NotFoundException;
+import com.kettik.repository.BookingEventRepository;
 import com.kettik.repository.BookingRepository;
 import com.kettik.repository.OrganizerRepository;
 import com.kettik.repository.TourRepository;
 import com.kettik.repository.TripDateRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -129,6 +131,7 @@ public class AdminTourService {
             throw new BookingException("По этому туру есть действующие или оплаченные брони – удалить нельзя, "
                     + "чтобы не потерять историю. Скройте его");
         }
+        if (eventRepository != null) eventRepository.deleteAllByTourId(tourId); // сначала история этих броней
         bookingRepository.deleteAllByTourId(tourId); // остались только отменённые без оплаты – их не жалко
         List<String> photos = new ArrayList<>(tour.getPhotos());
         String pdf = tour.getProgramPdf();
@@ -210,6 +213,7 @@ public class AdminTourService {
         if (bookingRepository.existsKeptByTripDateId(tripDateId, FREE_TO_DELETE)) {
             throw new BookingException("На эту дату есть брони – удалить нельзя. Отмените выезд во вкладке «Выезды»");
         }
+        if (eventRepository != null) eventRepository.deleteAllByTripDateId(tripDateId);
         bookingRepository.deleteAllByTripDateId(tripDateId);
         Tour tour = date.getTour();
         tripDateRepository.delete(date);
@@ -260,6 +264,14 @@ public class AdminTourService {
     }
 
     // ---------- Вспомогательное ----------
+
+    /** История броней – удаляем вместе с бронями. Через сеттер: в unit-тестах её нет. */
+    private BookingEventRepository eventRepository;
+
+    @Autowired(required = false)
+    public void setEventRepository(BookingEventRepository eventRepository) {
+        this.eventRepository = eventRepository;
+    }
 
     // ---------- PDF с программой ----------
 

@@ -224,6 +224,34 @@ class BookingServiceTest {
     }
 
     @Test
+    void update_sameStatus_onlySavesNote_evenOnCancelledTrip() {
+        Booking booking = bookingOnCancelledTrip(BookingStatus.PAID);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = bookingService.update(7L,
+                new UpdateBookingRequest(BookingStatus.TRIP_CANCELLED, "  Хочет перенос на январь "));
+
+        assertThat(response.status()).isEqualTo(BookingStatus.TRIP_CANCELLED);
+        assertThat(response.managerNote()).isEqualTo("Хочет перенос на январь");
+    }
+
+    @Test
+    void response_carriesTripInfoForManagerCabinet() {
+        TripDate date = new TripDate(tour, TODAY.plusDays(5), 10);
+        date.reserveSeats(3);
+        Booking booking = new Booking(date, "Алия", "+996 555 123 456", 3, 1100);
+        when(bookingRepository.findById(7L)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = bookingService.update(7L, new UpdateBookingRequest(BookingStatus.NEW, null));
+
+        assertThat(response.country()).isEqualTo(tour.getCountry());
+        assertThat(response.durationDays()).isEqualTo(tour.getDurationDays());
+        assertThat(response.tripCapacity()).isEqualTo(10);
+        assertThat(response.tripBookedSeats()).isEqualTo(3);
+        assertThat(response.minGroupSize()).isEqualTo(tour.getMinGroupSize());
+    }
+
+    @Test
     void transfer_movesBookingAndKeepsPaidStatus() {
         Booking booking = bookingOnCancelledTrip(BookingStatus.PAID);
         TripDate newDate = new TripDate(tour, TODAY.plusDays(9), 18);
