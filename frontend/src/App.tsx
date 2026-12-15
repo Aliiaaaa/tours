@@ -12,6 +12,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { InfoPage } from './pages/InfoPage';
 import { ManagerPage } from './pages/ManagerPage';
 import { LoginDonePage } from './pages/LoginDonePage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export function App() {
@@ -28,6 +29,7 @@ export function App() {
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/login/done" element={<LoginDonePage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/about" element={<InfoPage page="about" />} />
         <Route path="/certs" element={<InfoPage page="certs" />} />
         <Route path="/contacts" element={<InfoPage page="contacts" />} />

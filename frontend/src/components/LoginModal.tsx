@@ -27,7 +27,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
   const [providers, setProviders] = useState<AuthProviders | null>(null);
   const [step, setStep] = useState<TelegramStep>({ kind: 'idle' });
   const [error, setError] = useState('');
-  const [view, setView] = useState<'main' | 'register'>('main');
+  const [view, setView] = useState<'main' | 'register' | 'forgot'>('main');
   const dialogRef = useRef<HTMLDivElement>(null);
   // onSuccess приходит новой функцией при каждой перерисовке – держим последнюю в ref, чтобы не перезапускать опрос
   const onSuccessRef = useRef(onSuccess);
@@ -113,6 +113,8 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
             onBack={() => { setError(''); setView('main'); }}
             onSuccess={(account) => onSuccessRef.current(account)}
           />
+        ) : view === 'forgot' ? (
+          <ForgotPasswordForm onBack={() => { setError(''); setView('main'); }} />
         ) : (<>
         <h2 id="login-title">{title}</h2>
         <p className="muted" style={{ margin: 0 }}>
@@ -125,6 +127,11 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
 
         {mode === 'login' && step.kind !== 'waiting' && (
           <EmailLoginForm onCustomer={(account) => onSuccessRef.current(account)} onError={setError} />
+        )}
+        {mode === 'login' && step.kind !== 'waiting' && (
+          <p className="login-switch" style={{ marginTop: 0 }}>
+            <button type="button" className="btn-link-inline" onClick={() => { setError(''); setView('forgot'); }}>Забыли пароль?</button>
+          </p>
         )}
 
         {mode === 'login' && step.kind !== 'waiting' && providers && (providers.telegram || providers.google) && (
@@ -310,6 +317,62 @@ function RegisterForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: (a
       <p className="login-switch">
         Уже есть аккаунт? <button type="button" className="btn-link-inline" onClick={onBack}>Войти</button>
       </p>
+    </>
+  );
+}
+
+/**
+ * «Забыли пароль?»: почта → письмо со ссылкой на /reset-password.
+ * Сервер отвечает одинаково, есть такая почта или нет, – поэтому и мы пишем «если такая почта есть».
+ */
+function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError('');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      setError('Проверьте почту');
+      return;
+    }
+    setSending(true);
+    try {
+      await api.forgotPassword(email.trim());
+      setSent(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="modal-back" aria-label="Назад ко входу" onClick={onBack}>←</button>
+      <h2 id="login-title" style={{ marginTop: 28 }}>Восстановление пароля</h2>
+      {sent ? (
+        <>
+          <p className="hint-box" role="status" style={{ margin: 0 }}>
+            Если почта <b>{email.trim()}</b> зарегистрирована, мы отправили на неё письмо со ссылкой.
+            Ссылка работает 30 минут. Проверьте и папку «Спам».
+          </p>
+          <button type="button" className="btn" onClick={onBack}>Вернуться ко входу</button>
+        </>
+      ) : (
+        <form className="form" onSubmit={submit} noValidate>
+          <p className="muted" style={{ margin: 0 }}>Введите почту, с которой вы регистрировались. Мы пришлём ссылку, чтобы задать новый пароль.</p>
+          <div className="field">
+            <label className="label" htmlFor="forgot-email">Почта</label>
+            <input id="forgot-email" type="email" autoComplete="email" placeholder="you@gmail.com"
+              value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          {error && <p className="alert" role="alert">{error}</p>}
+          <button type="submit" className="btn" disabled={sending}>{sending ? 'Отправляем…' : 'Отправить ссылку'}</button>
+        </form>
+      )}
     </>
   );
 }

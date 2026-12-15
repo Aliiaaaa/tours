@@ -133,6 +133,14 @@ export const api = {
   register(body: RegisterRequest) {
     return request<Account>('POST', '/api/auth/customer/register', body);
   },
+  /** «Забыли пароль?» – отправить письмо со ссылкой. Ответ одинаковый, есть такая почта или нет */
+  forgotPassword(email: string) {
+    return request<void>('POST', '/api/auth/customer/password/forgot', { email });
+  },
+  /** Новый пароль по коду из письма */
+  resetPassword(token: string, newPassword: string) {
+    return request<void>('POST', '/api/auth/customer/password/reset', { token, newPassword });
+  },
   login(username: string, password: string) {
     return request<CurrentUser>('POST', '/api/auth/login', { username, password });
   },
