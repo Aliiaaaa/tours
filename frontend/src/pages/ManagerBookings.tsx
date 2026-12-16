@@ -2,7 +2,7 @@
 // Брони сгруппированы по выездам (один тур + одна дата = один блок), сначала ближайшие выезды.
 // Сверху – поиск, фильтры по стране и длительности (запоминаются), статусы и предупреждение о сгорающих бронях.
 // Нажал на бронь – справа выезжает карточка со всем про клиента.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { COUNTRY_LABEL, STATUS_LABEL, formatDateTime, formatDay, formatDeadline, formatSom, onlyDigits, parseIsoDate, plural, toIsoDate } from '../lib/format';
@@ -112,6 +112,7 @@ function payInfo(b: Booking): { text: string; tone: 'red' | 'green' | '' } {
 
 interface TripBlock {
   key: string;
+  tourId: number;
   tourName: string;
   departureDate: string;
   booked: number;
@@ -143,7 +144,7 @@ function groupByTrip(list: Booking[]): TripBlock[] {
     let block = blocks.get(key);
     if (!block) {
       block = {
-        key, tourName: b.tourName, departureDate: b.departureDate,
+        key, tourId: b.tourId, tourName: b.tourName, departureDate: b.departureDate,
         booked: b.tripBookedSeats, capacity: b.tripCapacity, rows: [],
         ...tripNote(b, daysLeft(b.departureDate))
       };
@@ -153,6 +154,25 @@ function groupByTrip(list: Booking[]): TripBlock[] {
   }
   return Array.from(blocks.values()).sort((a, b) =>
     a.departureDate.localeCompare(b.departureDate) || a.tourName.localeCompare(b.tourName, 'ru'));
+}
+
+/**
+ * Пастельный цвет блока – свой у каждого тура: менеджер сразу видит, где какой тур.
+ * Цвет зависит от номера тура, поэтому у одного тура он всегда одинаковый.
+ */
+const TOUR_COLORS = [
+  { bg: '#DCEEFC', line: '#8FC3EE' }, // голубой
+  { bg: '#FFF1C2', line: '#EBCB5E' }, // жёлтый
+  { bg: '#D9F2E3', line: '#86CFA3' }, // мятный
+  { bg: '#FBDCE6', line: '#EDA0B8' }, // розовый
+  { bg: '#E6DEF8', line: '#B6A3E8' }, // лавандовый
+  { bg: '#FFE3CE', line: '#F0AF7C' }, // персиковый
+  { bg: '#D6F0F0', line: '#7FC9C9' }, // бирюзовый
+  { bg: '#EAF2CC', line: '#BCD271' }  // салатовый
+];
+
+function tourColor(tourId: number) {
+  return TOUR_COLORS[Math.abs(tourId) % TOUR_COLORS.length];
 }
 
 // ---------- Вкладка «Заявки» ----------
@@ -274,7 +294,8 @@ export function BookingsPanel({ login, bookings, loading, error, reload, payment
         {blocks.map((g) => {
           const isOpen = !collapsed.has(g.key);
           return (
-            <section key={g.key} className="bk-trip" aria-label={`${g.tourName}, ${formatDay(g.departureDate)}`}>
+            <section key={g.key} className="bk-trip" aria-label={`${g.tourName}, ${formatDay(g.departureDate)}`}
+              style={{ '--tour-bg': tourColor(g.tourId).bg, '--tour-line': tourColor(g.tourId).line } as CSSProperties}>
               <button type="button" className="bk-trip-head" aria-expanded={isOpen} onClick={() => toggleBlock(g.key)}>
                 <span className="bk-when">{shortDay(g.departureDate)}</span>
                 <span className="bk-tour">

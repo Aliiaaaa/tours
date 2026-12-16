@@ -721,12 +721,16 @@ tr.row-off td { color: var(--muted); }
 .bk-burn[aria-pressed="true"] { background: #FBDAD7; }
 .bk-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 999px; }
 .bk-blocks { display: flex; flex-direction: column; gap: 12px; }
-.bk-trip { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+/* Цвет блока задаётся у каждого тура свой (--tour-bg, --tour-line в ManagerBookings.tsx) */
+.bk-trip {
+  background: #fff; border: 1px solid var(--tour-line, var(--line)); border-left: 6px solid var(--tour-line, var(--line));
+  border-radius: 14px; overflow: hidden;
+}
 .bk-trip-head {
   width: 100%; display: flex; align-items: baseline; gap: 14px; padding: 14px 18px;
-  border: 0; background: #fff; cursor: pointer; text-align: left; font: inherit; color: inherit;
+  border: 0; background: var(--tour-bg, #fff); cursor: pointer; text-align: left; font: inherit; color: inherit;
 }
-.bk-trip-head:hover { background: #FAFBFA; }
+.bk-trip-head:hover { filter: brightness(0.98); }
 .bk-when { flex: none; width: 96px; font-size: 14px; color: var(--muted); }
 .bk-tour { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; }
 .bk-note { margin-left: 10px; font-size: 13px; font-weight: 600; }
@@ -735,14 +739,16 @@ tr.row-off td { color: var(--muted); }
 .bk-note-muted { color: #8A8A8A; }
 .bk-seats { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .bk-arrow { width: 12px; font-size: 12px; color: #9A9A9A; }
-.bk-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid #F0F0F0; }
+/* Строки клиентов – тот же цвет тура, только светлее, чтобы текст хорошо читался */
+.bk-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--tour-line, #F0F0F0); }
 .bk-row {
   width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 18px 12px 128px;
-  border: 0; border-bottom: 1px solid #F4F4F4; background: #fff; cursor: pointer; text-align: left; font: inherit; font-size: 14px; color: inherit;
+  border: 0; border-bottom: 1px solid color-mix(in srgb, var(--tour-line, #F4F4F4) 35%, #fff);
+  background: color-mix(in srgb, var(--tour-bg, #fff) 45%, #fff); cursor: pointer; text-align: left; font: inherit; font-size: 14px; color: inherit;
 }
 .bk-rows li:last-child .bk-row { border-bottom: 0; }
-.bk-row:hover { background: #FAFBFA; }
-.bk-row.is-open { background: #F1F8F4; }
+.bk-row:hover { background: color-mix(in srgb, var(--tour-bg, #FAFBFA) 75%, #fff); }
+.bk-row.is-open { background: var(--tour-bg, #F1F8F4); box-shadow: inset 3px 0 0 var(--tour-line, transparent); }
 .bk-name { flex: 1; min-width: 0; }
 .bk-name strong { font-weight: 600; }
 .bk-pay { width: 200px; text-align: right; color: #555; }
