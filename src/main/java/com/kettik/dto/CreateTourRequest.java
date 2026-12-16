@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -60,6 +61,11 @@ public record CreateTourRequest(
 
         /** Что не входит в стоимость (необязательно) */
         @Size(max = 30, message = "Пунктов «Не входит» – не больше 30")
-        List<@Size(max = 200, message = "Пункт «Не входит» – до 200 символов") String> notIncluded
+        List<@Size(max = 200, message = "Пункт «Не входит» – до 200 символов") String> notIncluded,
+
+        /** Ссылка на место сбора в 2ГИС (необязательно) */
+        @Size(max = 500, message = "Ссылка на карту – до 500 символов")
+        @Pattern(regexp = "^\\s*$|^\\s*https?://\\S+\\s*$", message = "Ссылка на карту должна начинаться с https://")
+        String mapUrl
 ) {
 }

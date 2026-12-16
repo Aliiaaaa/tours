@@ -543,6 +543,9 @@ tr:last-child td { border-bottom: 0; }
 .info-panel { background: var(--bg-soft); border-radius: 28px; padding: 32px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; }
 .info-block { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .info-block ul { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; color: var(--text-2); }
+/* Длинные ссылки и слова переносим, чтобы страница не уезжала вбок */
+.info-block li, .desc { overflow-wrap: anywhere; }
+.map-link { align-self: flex-start; gap: 6px; }
 .info-title { margin: 0; display: flex; align-items: center; gap: 12px; font-size: 22px; }
 .info-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 .info-icon.green { background: var(--green); border-radius: 999px; }
@@ -810,3 +813,152 @@ tr.row-off td { color: var(--muted); }
 .modal-back { position: absolute; top: 12px; left: 12px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: var(--bg-soft); cursor: pointer; font-size: 18px; color: var(--text-2); }
 .modal-back:hover { background: var(--line); }
 .modal .form { flex: none; gap: 12px; }
+
+/* ======================================================================
+   Шапка на телефоне: меню прячется в кнопку ☰, WhatsApp – круглая кнопка
+   ====================================================================== */
+.avatar-burger { display: none; }
+.menu-site-nav { display: none; }
+@media (max-width: 760px) {
+  .header { padding: 8px 10px; }
+  .header-pill { flex-wrap: nowrap; padding: 6px 6px 6px 18px; border-radius: 999px; }
+  .nav { display: none; }
+  .header-wa { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 50%; }
+  .header-wa-text { display: none; }
+  .avatar-btn { display: inline-flex; align-items: center; justify-content: center; }
+  .avatar-face { display: none; }
+  .avatar-burger { display: inline-flex; }
+  .menu { left: 0; right: 0; width: auto; }
+  .menu-site-nav { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid #F0F0F0; }
+  .menu-site-nav .nav-item { font-size: 16px; }
+}
+
+/* ======================================================================
+   Страница тура на телефоне: цена и кнопка всегда внизу экрана
+   ====================================================================== */
+.buy-bar { display: none; }
+@media (max-width: 760px) {
+  .buy-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.08);
+  }
+  .buy-bar-info { display: flex; flex-direction: column; min-width: 0; }
+  .buy-bar-price { font-size: 20px; font-weight: 800; line-height: 1.2; }
+  .buy-bar-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .buy-bar .btn.btn-buy { width: auto; min-height: 50px; padding: 0 26px; flex: none; }
+  /* Чтобы полоска не закрывала конец страницы и подвал */
+  .page.has-buy-bar { padding-bottom: 110px; }
+  body:has(.has-buy-bar) .footer { padding-bottom: 76px; }
+}
+
+/* ======================================================================
+   Подарочный сертификат – форма на сайте
+   ====================================================================== */
+.cert-hero { display: flex; gap: 18px; align-items: flex-start; margin-bottom: 24px; }
+.cert-hero-icon, .cert-success-icon {
+  flex: none; width: 56px; height: 56px; border-radius: 16px; background: #FFF1E8; color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.cert-form { display: flex; flex-direction: column; gap: 18px; }
+.cert-step { margin: 0; padding: 22px; border: 1px solid var(--line); border-radius: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cert-step legend { padding: 0 6px; margin-left: -6px; font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+.cert-num { width: 28px; height: 28px; border-radius: 50%; background: var(--gradient); color: #fff; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.cert-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cert-kind {
+  display: flex; flex-direction: column; gap: 6px; padding: 16px; text-align: left; font: inherit; color: var(--text);
+  border: 1.5px solid var(--line-2); border-radius: 16px; background: #fff; cursor: pointer;
+}
+.cert-kind span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.cert-kind:hover { border-color: var(--green); }
+.cert-kind[aria-checked="true"] { border-color: var(--green); background: #EAF3EE; box-shadow: inset 0 0 0 1px var(--green); }
+.cert-amounts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.field select.invalid, .field textarea.invalid { border-color: var(--danger); }
+.cert-total { display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 20px; background: var(--bg-soft); }
+.cert-total .big-price { font-size: 30px; }
+.cert-success { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 24px; }
+.cert-success-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+@media (max-width: 760px) {
+  .cert-kinds { grid-template-columns: minmax(0, 1fr); }
+  .cert-step { padding: 16px; }
+  .cert-total .btn.btn-buy { width: 100%; }
+}
+
+/* Сертификаты в кабинете менеджера */
+.cert-list { display: flex; flex-direction: column; gap: 12px; }
+.cert-card { border: 1px solid var(--line); border-left: 6px solid #F3C9A8; border-radius: 14px; background: #fff; overflow: hidden; }
+.cert-card.cert-done { border-left-color: #86CFA3; }
+.cert-card.cert-cancelled { border-left-color: #D4D4D4; opacity: .8; }
+.cert-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px; background: #FFF6EF; }
+.cert-card.cert-done .cert-card-head { background: #EDF8F1; }
+.cert-card.cert-cancelled .cert-card-head { background: #F6F6F6; }
+.cert-badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); }
+.cert-status { margin-left: auto; font-size: 13px; font-weight: 600; }
+.cert-status-new { color: #C2410C; }
+.cert-status-done { color: var(--green); }
+.cert-status-cancelled { color: #8A8A8A; }
+.cert-card-body { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 14px 18px 16px; }
+.cert-what { font-weight: 700; font-size: 16px; }
+.cert-people { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 14px; }
+.cert-greeting { margin: 8px 0 0; font-style: italic; color: var(--muted); font-size: 14px; }
+.cert-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.cert-sum { font-weight: 800; font-size: 18px; }
+.cert-actions { display: flex; gap: 6px; align-items: center; }
+@media (max-width: 600px) { .cert-side { align-items: stretch; width: 100%; } }
+
+/* ======================================================================
+   «О нас»
+   ====================================================================== */
+.about { display: flex; flex-direction: column; gap: 48px; }
+.about-hero { position: relative; overflow: hidden; border-radius: 28px; background: var(--gradient); color: #fff; min-height: 320px; display: flex; align-items: flex-end; }
+.about-hero > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.about-hero-text { position: relative; padding: 48px 40px 40px; max-width: 760px; }
+.about-kicker { display: inline-block; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
+.about-hero h1 { margin: 10px 0 12px; font-size: 38px; line-height: 1.15; color: #fff; }
+.about-hero p { margin: 0; font-size: 17px; line-height: 1.55; opacity: .92; }
+.about-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: -24px; }
+.about-stat { display: flex; flex-direction: column; gap: 4px; padding: 20px; border-radius: 18px; background: #fff; border: 1px solid var(--line); }
+.about-stat strong { font-size: 28px; color: var(--green); }
+.about-stat span { font-size: 13px; color: var(--muted); }
+.about-section h2 { margin: 0 0 18px; font-size: 26px; }
+.about-reasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.about-reason { padding: 22px; border-radius: 20px; background: var(--bg-soft); }
+.about-emoji { font-size: 30px; }
+.about-reason h3 { margin: 10px 0 6px; font-size: 17px; }
+.about-reason p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.5; }
+.about-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.about-steps li { display: flex; gap: 14px; padding: 20px; border: 1px solid var(--line); border-radius: 20px; }
+.about-step-num { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #FFF1E8; color: var(--accent); font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.about-steps h3 { margin: 4px 0 6px; font-size: 16px; }
+.about-steps p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.5; }
+.about-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 32px 36px; border-radius: 28px; background: var(--gradient); color: #fff; }
+.about-cta h2 { margin: 0 0 6px; color: #fff; }
+.about-cta p { margin: 0; opacity: .9; }
+.about-cta-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 960px) {
+  .about-reasons, .about-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .about-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .about { gap: 32px; }
+  .about-hero-text { padding: 32px 22px 26px; }
+  .about-hero h1 { font-size: 28px; }
+  .about-reasons, .about-steps { grid-template-columns: minmax(0, 1fr); }
+  .about-cta { padding: 24px 22px; }
+  .about-cta-actions, .about-cta-actions .btn { width: 100%; }
+}
+
+/* «Контакты» */
+.contacts { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.contacts li { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.contacts li:last-child { border-bottom: 0; }
+
+/* Телефон: даты выезда в два столбца, фильтры стран – одной строкой с прокруткой */
+@media (max-width: 760px) {
+  .dates-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dates-wide .date-btn { min-height: 56px; }
+  .toolbar .group { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 2px 24px; }
+  .toolbar .group::-webkit-scrollbar { display: none; }
+  .toolbar .group .pill { flex: none; }
+}

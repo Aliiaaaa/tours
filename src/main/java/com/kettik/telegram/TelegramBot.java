@@ -27,11 +27,11 @@ public class TelegramBot {
     private static final Logger log = LoggerFactory.getLogger(TelegramBot.class);
     private static final int POLL_TIMEOUT_SECONDS = 25;
 
-    static final String ASK_CONTACT = "Чтобы войти на сайт Kettik, нажмите кнопку «📱 Поделиться номером» внизу. "
+    static final String ASK_CONTACT = "Чтобы войти на сайт, нажмите кнопку «📱 Поделиться номером» внизу. "
             + "Мы увидим только ваш номер телефона и имя.";
-    static final String DONE = "Готово, вы вошли! Вернитесь во вкладку с сайтом Kettik – страница обновится сама.\n\n"
+    static final String DONE = "Готово, вы вошли! Вернитесь во вкладку с сайтом – страница обновится сама.\n\n"
             + "Сюда будут приходить уведомления о ваших бронях.";
-    static final String HELLO = "Здравствуйте! Это бот Kettik Tours.\n"
+    static final String HELLO = "Здравствуйте! Это бот туров из Бишкека.\n"
             + "Чтобы войти, откройте сайт и нажмите «Войти через Telegram» – вы вернётесь сюда по ссылке.";
     static final String EXPIRED = "Ссылка для входа устарела. Вернитесь на сайт и нажмите «Войти через Telegram» ещё раз.";
     static final String NOT_OWN = "Пожалуйста, отправьте свой номер кнопкой «📱 Поделиться номером», а не контакт из записной книжки.";

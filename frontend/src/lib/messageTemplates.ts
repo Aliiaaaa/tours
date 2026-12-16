@@ -27,7 +27,7 @@ export function templatesFor(b: Booking, paymentDetails: string): MessageTemplat
   if (active) {
     list.push({
       id: 'confirm', label: 'Подтверждение брони',
-      text: `${hello} Это Kettik. Ваша бронь №${b.id} на тур ${what} подтверждена. Сумма: ${formatSom(b.totalPrice)}. `
+      text: `${hello} Ваша бронь №${b.id} на тур ${what} подтверждена. Сумма: ${formatSom(b.totalPrice)}. `
         + 'Если будут вопросы – пишите сюда, мы на связи.',
     });
   }

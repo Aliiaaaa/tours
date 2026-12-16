@@ -74,7 +74,7 @@ class AdminTourServiceTest {
     private static CreateTourRequest form(Integer price, Integer oldPrice) {
         return new CreateTourRequest("  Сон-Куль ", Country.KG, TourKind.MULTI_DAY, 2, price, oldPrice, " Нарын ", "",
                 List.of("Трансфер", " ", "Трансфер", "Юрты"), false, 6, LocalTime.of(7, 0), " ЖД вокзал Бишкек-2 ",
-                List.of(" Обеды в дороге ", ""));
+                List.of(" Обеды в дороге ", ""), " https://2gis.kg/bishkek/geo/1 ");
     }
 
     @Test

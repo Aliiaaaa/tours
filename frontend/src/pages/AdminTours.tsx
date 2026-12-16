@@ -184,7 +184,7 @@ function ToursList({ filters, onFilters, onOpen, onNew, onReminders }: {
 const EMPTY_FORM: TourForm = {
   name: '', country: 'KG', kind: 'ONE_DAY', durationDays: 1, price: null, oldPrice: null,
   place: '', description: '', included: [], guaranteedDeparture: false, minGroupSize: 8,
-  meetingTime: null, meetingPoint: '', notIncluded: []
+  meetingTime: null, meetingPoint: '', mapUrl: '', notIncluded: []
 };
 
 function toForm(t: AdminTour): TourForm {
@@ -192,7 +192,8 @@ function toForm(t: AdminTour): TourForm {
     name: t.name, country: t.country, kind: t.kind, durationDays: t.durationDays, price: t.price, oldPrice: t.oldPrice,
     place: t.place ?? '', description: t.description ?? '', included: t.included,
     guaranteedDeparture: t.guaranteedDeparture, minGroupSize: t.minGroupSize,
-    meetingTime: t.meetingTime ? t.meetingTime.slice(0, 5) : null, meetingPoint: t.meetingPoint ?? '', notIncluded: t.notIncluded
+    meetingTime: t.meetingTime ? t.meetingTime.slice(0, 5) : null, meetingPoint: t.meetingPoint ?? '', mapUrl: t.mapUrl ?? '',
+    notIncluded: t.notIncluded
   };
 }
 
@@ -373,6 +374,9 @@ function DetailsForm({ initial, submitText, onSubmit }: {
     if (!priceOnRequest && form.oldPrice !== null && form.price !== null && form.oldPrice <= form.price) {
       return setError('Старая цена должна быть больше текущей');
     }
+    if (form.mapUrl.trim() && !/^https?:\/\//i.test(form.mapUrl.trim())) {
+      return setError('Ссылка на карту должна начинаться с https:// – скопируйте её из 2ГИС целиком');
+    }
     setSaving(true);
     await onSubmit({
       ...form,
@@ -381,6 +385,7 @@ function DetailsForm({ initial, submitText, onSubmit }: {
       oldPrice: priceOnRequest ? null : form.oldPrice,
       included: includedText.split('\n').map((s) => s.trim()).filter(Boolean),
       notIncluded: notIncludedText.split('\n').map((s) => s.trim()).filter(Boolean),
+      mapUrl: form.mapUrl.trim(),
       minGroupSize: form.guaranteedDeparture ? 1 : form.minGroupSize
     });
     setSaving(false);
@@ -470,8 +475,14 @@ function DetailsForm({ initial, submitText, onSubmit }: {
             placeholder="Например: ЖД вокзал Бишкек-2, у главного входа" />
         </div>
       </div>
+      <div className="field">
+        <label className="label" htmlFor="t-map">Ссылка на место сбора в 2ГИС <span className="muted">(необязательно)</span></label>
+        <input id="t-map" type="url" inputMode="url" value={form.mapUrl} maxLength={500}
+          onChange={(e) => set('mapUrl', e.target.value)} placeholder="https://2gis.kg/bishkek/geo/…" />
+      </div>
       <p className="muted small" style={{ margin: '-6px 0 0' }}>
-        Попадёт в напоминание в Telegram накануне выезда. Можно не заполнять – тогда напишем, что детали пришлёт менеджер.
+        Место, время и ссылка на карту попадут клиенту в Telegram: сразу после брони и в напоминании накануне выезда.
+        Сами ссылки в «Место сбора» не пишите – для них это поле. Можно не заполнять – тогда напишем, что детали пришлёт менеджер.
       </p>
 
       <fieldset className="field rules">

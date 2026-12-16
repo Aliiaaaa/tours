@@ -71,6 +71,7 @@ final class DtoMapper {
                 tour.getPhotos().stream().map(DtoMapper::photoUrl).toList(),
                 tour.getMeetingTime(),
                 tour.getMeetingPoint(),
+                tour.getMapUrl(),
                 List.copyOf(tour.getNotIncluded()),
                 tour.getProgramPdf() == null ? null : photoUrl(tour.getProgramPdf()),
                 programPages(tour));

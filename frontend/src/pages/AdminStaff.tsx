@@ -217,7 +217,7 @@ function AddStaffForm({ onCancel, onCreated, onError }: {
 /** Карточка «передайте сотруднику»: пароль показываем только сейчас, потом его не увидеть. */
 function HandoverCard({ handover, onClose }: { handover: Handover; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const text = `Вход в кабинет Kettik: ${window.location.origin}/manager\nПочта: ${handover.email}\n`
+  const text = `Вход в кабинет менеджера: ${window.location.origin}/manager\nПочта: ${handover.email}\n`
     + `Временный пароль: ${handover.password}\nПри первом входе сайт попросит придумать свой пароль.`;
 
   async function copy() {

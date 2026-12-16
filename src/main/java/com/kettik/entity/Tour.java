@@ -100,6 +100,10 @@ public class Tour {
     @Column(length = 200)
     private String meetingPoint;
 
+    /** Ссылка на место сбора в 2ГИС (или другой карте). Необязательно; уходит клиенту в Telegram. */
+    @Column(length = 500)
+    private String mapUrl;
+
     /** Чего нет в стоимости: перелёт, еда в дороге, снаряжение... */
     @ElementCollection
     @CollectionTable(name = "tour_not_included", joinColumns = @JoinColumn(name = "tour_id"))
@@ -230,6 +234,8 @@ public class Tour {
     public int getMinGroupSize() { return minGroupSize; }
     public LocalTime getMeetingTime() { return meetingTime; }
     public String getMeetingPoint() { return meetingPoint; }
+    public String getMapUrl() { return mapUrl; }
+    public void setMapUrl(String mapUrl) { this.mapUrl = mapUrl; }
     public List<String> getNotIncluded() { return notIncluded; }
     public String getProgramPdf() { return programPdf; }
     public int getProgramPages() { return programPages == null ? 0 : programPages; }

@@ -1,6 +1,6 @@
 // Всё общение с бэкендом в одном месте.
 // Если сервер вернул ошибку, бросаем ApiError с понятным сообщением из ErrorResponse.
-import type { Report, BookingEvent, StaffMember, StaffRole, Account, AuthProviders, TelegramStart, TelegramStatus, AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary, EmailLoginResult, RegisterRequest } from '../types';
+import type { Report, BookingEvent, StaffMember, StaffRole, Account, AuthProviders, TelegramStart, TelegramStatus, AdminTour, AssistantResponse, Booking, CancelReason, CancelTripResponse, CurrentUser, DayOfWeek, ManagerTrip, ScheduleResult, TourForm, BookingStatus, ChatMessage, Country, CreateBookingRequest, ScheduleItem, TourDetails, TourKind, TourSummary, EmailLoginResult, RegisterRequest, Certificate, CertificateForm, CertificateStatus } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -174,6 +174,17 @@ export const api = {
     return request<ManagerTrip>('POST', `/api/manager/trips/${id}/confirm`);
   },
   /** Настройки кабинета: реквизиты для шаблонов сообщений */
+  /** Заявка на подарочный сертификат с сайта */
+  createCertificate(form: CertificateForm) {
+    return request<Certificate>('POST', '/api/certificates', form);
+  },
+  /** Заявки на сертификаты – кабинет менеджера */
+  getCertificates() {
+    return request<Certificate[]>('GET', '/api/manager/certificates');
+  },
+  setCertificateStatus(id: number, status: CertificateStatus) {
+    return request<Certificate>('PATCH', `/api/manager/certificates/${id}`, { status });
+  },
   managerSettings() {
     return request<{ paymentDetails: string }>('GET', '/api/manager/settings');
   },

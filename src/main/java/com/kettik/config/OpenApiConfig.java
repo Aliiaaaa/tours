@@ -15,7 +15,7 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI kettikOpenApi() {
         return new OpenAPI().info(new Info()
-                .title("Kettik API")
+                .title("Tours API")
                 .version("0.1.0")
                 .description("""
                         Бэкенд сайта групповых туров Kettik (Spring Boot + PostgreSQL).

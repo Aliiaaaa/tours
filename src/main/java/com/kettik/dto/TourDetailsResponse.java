@@ -26,6 +26,8 @@ public record TourDetailsResponse(
         List<String> photos,
         LocalTime meetingTime,
         String meetingPoint,
+        /** Ссылка на место сбора в 2ГИС или null */
+        String mapUrl,
         /** Что не входит в стоимость */
         List<String> notIncluded,
         /** Адрес PDF с программой или null */

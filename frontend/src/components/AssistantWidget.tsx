@@ -81,7 +81,7 @@ export function AssistantWidget() {
   return (
     <section className="assistant" aria-label="Помощник по подбору туров">
       <header className="assistant-head">
-        <span className="assistant-title"><Icon name="sparkle" size={18} /> Помощник Kettik</span>
+        <span className="assistant-title"><Icon name="sparkle" size={18} /> Помощник</span>
         <button type="button" className="assistant-close" onClick={() => setOpen(false)} aria-label="Закрыть">
           <Icon name="close" size={18} />
         </button>

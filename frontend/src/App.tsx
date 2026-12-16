@@ -9,7 +9,9 @@ import { DonePage } from './pages/DonePage';
 import { HistoryPage } from './pages/HistoryPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { ProfilePage } from './pages/ProfilePage';
-import { InfoPage } from './pages/InfoPage';
+import { ContactsPage } from './pages/InfoPage';
+import { AboutPage } from './pages/AboutPage';
+import { CertificatesPage } from './pages/CertificatesPage';
 import { ManagerPage } from './pages/ManagerPage';
 import { LoginDonePage } from './pages/LoginDonePage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -30,9 +32,9 @@ export function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/login/done" element={<LoginDonePage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/about" element={<InfoPage page="about" />} />
-        <Route path="/certs" element={<InfoPage page="certs" />} />
-        <Route path="/contacts" element={<InfoPage page="contacts" />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/certs" element={<CertificatesPage />} />
+        <Route path="/contacts" element={<ContactsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       {/* Кабинет менеджера – со своей шапкой */}

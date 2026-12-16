@@ -10,6 +10,7 @@ import type { AdminTour, TourDetails } from '../types';
 import { Icon } from '../components/Icon';
 import { Mountains } from '../components/Mountains';
 import { ErrorBox, Loading } from '../components/States';
+import { whatsappUrl } from '../lib/site';
 
 export interface CheckoutState {
   tour: TourDetails;
@@ -98,8 +99,16 @@ function TourView({ tour, preview = false }: { tour: TourDetails; preview?: bool
     else requireLogin({ path: '/checkout', state });
   }
 
+  const selected = tour.dates.find((d) => d.id === dateId);
+
+  /** Кнопка внизу экрана телефона: без даты – прокручивает к датам, с датой – сразу покупка */
+  function mobileAction() {
+    if (dateId !== null) buy();
+    else document.getElementById('dates-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   return (
-    <div className="page" style={{ paddingTop: 20 }}>
+    <div className={`page${canBookOnline && !preview ? ' has-buy-bar' : ''}`} style={{ paddingTop: 20 }}>
       <Link to="/" className="btn btn-link"><Icon name="back" size={16} /> Все туры</Link>
       <TourHero tour={tour} />
 
@@ -152,11 +161,25 @@ function TourView({ tour, preview = false }: { tour: TourDetails; preview?: bool
                 {tour.price ? `${formatSom(tour.price)} за человека. ` : 'Цена по запросу. '}
                 Даты скоро появятся – напишите менеджеру, подберём дату и забронируем место.
               </p>
-              <a href="#" className="btn btn-buy" onClick={(e) => e.preventDefault()}>Узнать даты в WhatsApp</a>
+              <a href={whatsappUrl(`Здравствуйте! Подскажите даты тура «${tour.name}».`)} className="btn btn-buy"
+                target="_blank" rel="noopener noreferrer">Узнать даты в WhatsApp</a>
             </div>
           )}
         </section>
       </div>
+
+      {/* Телефон: цена и кнопка всегда внизу экрана, листать до конца страницы не нужно */}
+      {canBookOnline && !preview && (
+        <div className="buy-bar" role="region" aria-label="Покупка тура">
+          <div className="buy-bar-info">
+            <span className="buy-bar-price">{formatSom(tour.price ?? 0)}</span>
+            <span className="buy-bar-sub">{selected ? `выезд ${formatDay(selected.departureDate)}` : 'за человека'}</span>
+          </div>
+          <button type="button" className="btn btn-buy" onClick={mobileAction}>
+            {selected ? 'Купить тур' : 'Выбрать дату'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -188,7 +211,8 @@ function TourHero({ tour }: { tour: TourDetails }) {
               <span>{kindLabel(tour)}</span>
             </div>
             <h1>{tour.name}</h1>
-            {tour.place && <p>{tour.place}</p>}
+            {/* Место не повторяем, если там просто название страны */}
+            {tour.place && tour.place !== COUNTRY_LABEL[tour.country] && <p>{tour.place}</p>}
           </div>
           <button type="button" className="hero-fav" aria-pressed={fav}
             aria-label={fav ? 'Убрать из избранного' : 'В избранное'} onClick={() => toggleFav(tour.id)}>
@@ -223,16 +247,27 @@ function InfoPanel({ tour }: { tour: TourDetails }) {
     <InfoBlock key="price" icon={<ReceiptIcon />} tone="sky" title="Цена"
       items={[tour.price ? `${formatSom(tour.price)} за человека` : 'По запросу',
         ...(tour.kind === 'MULTI_DAY' && tour.price ? ['Можно внести предоплату'] : [])]} />,
-    meeting && <InfoBlock key="meet" icon={<PinIcon />} tone="pin" title="Сбор" items={[meeting]} />
+    meeting && (
+      <InfoBlock key="meet" icon={<PinIcon />} tone="pin" title="Сбор" items={[meeting]}>
+        {tour.mapUrl && (
+          <a href={tour.mapUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small map-link">
+            <Icon name="pin" size={16} /> Открыть на карте (2ГИС)
+          </a>
+        )}
+      </InfoBlock>
+    )
   ].filter(Boolean);
   return <section className="info-panel" aria-label="О туре">{blocks}</section>;
 }
 
-function InfoBlock({ icon, tone, title, items }: { icon: ReactNode; tone: string; title: string; items: string[] }) {
+function InfoBlock({ icon, tone, title, items, children }: {
+  icon: ReactNode; tone: string; title: string; items: string[]; children?: ReactNode;
+}) {
   return (
     <div className="info-block">
       <h2 className="info-title"><span className={`info-icon ${tone}`} aria-hidden="true">{icon}</span>{title}</h2>
       <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+      {children}
     </div>
   );
 }

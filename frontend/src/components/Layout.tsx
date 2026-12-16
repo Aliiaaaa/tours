@@ -4,6 +4,7 @@ import { Header } from './Header';
 import { CabinetNav, UserBlock } from './CabinetNav';
 import { AssistantWidget } from './AssistantWidget';
 import { useEffect } from 'react';
+import { SITE, whatsappUrl } from '../lib/site';
 
 const CABINET_PATHS = ['/history', '/favorites', '/profile'];
 
@@ -30,7 +31,7 @@ export function Layout() {
               <div className="side-help">
                 <strong>Нужна помощь?</strong>
                 <span>Менеджер ответит в WhatsApp и поможет выбрать тур.</span>
-                <a href="#" onClick={(e) => e.preventDefault()}>Написать менеджеру</a>
+                <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer">Написать менеджеру</a>
               </div>
             </div>
           </aside>
@@ -41,11 +42,13 @@ export function Layout() {
       </div>
       <footer className="footer">
         <div className="footer-in">
-          <span className="logo">Kettik</span>
-          <span>Instagram @kettik.kg · WhatsApp [номер] · Бишкек</span>
+          <span className="logo">{SITE.name}</span>
+          <span>
+            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer">WhatsApp {SITE.whatsappDisplay}</a> · {SITE.city}
+          </span>
         </div>
       </footer>
-      <AssistantWidget />
+      {SITE.assistantEnabled && <AssistantWidget />}
     </>
   );
 }

@@ -27,6 +27,7 @@ public final class ClientMessages {
                 : "\n⏳ Внесите оплату до " + DATE_TIME.format(b.getPaymentDeadline()) + " – иначе бронь отменится и места уйдут в продажу.";
         return "Бронь №" + b.getId() + " создана ✅\n"
                 + tripLine(b.getTripDate()) + ", " + b.getPeople() + " чел.\n"
+                + meetingLines(b.getTripDate().getTour())
                 + "Сумма: " + som(b.getTotalPrice()) + ". " + pay
                 + deadline + "\n"
                 + "Менеджер пришлёт реквизиты для оплаты.";
@@ -79,20 +80,30 @@ public final class ClientMessages {
 
     public static String tripReminder(Booking b) {
         Tour tour = b.getTripDate().getTour();
-        String meeting;
-        if (tour.getMeetingTime() != null && tour.getMeetingPoint() != null) {
-            meeting = "Сбор: " + TIME.format(tour.getMeetingTime()) + ", " + tour.getMeetingPoint();
-        } else if (tour.getMeetingTime() != null) {
-            meeting = "Сбор в " + TIME.format(tour.getMeetingTime()) + ". Место сбора пришлёт менеджер.";
-        } else if (tour.getMeetingPoint() != null) {
-            meeting = "Место сбора: " + tour.getMeetingPoint() + ". Время пришлёт менеджер.";
-        } else {
-            meeting = "Время и место сбора пришлёт менеджер.";
-        }
+        String meeting = meetingLines(tour);
         return "Напоминаем: завтра выезд 🏔\n" + tripLine(b.getTripDate()) + "\n"
-                + meeting + "\n"
+                + (meeting.isEmpty() ? "Время и место сбора пришлёт менеджер.\n" : meeting)
                 + "Бронь №" + b.getId() + ", " + b.getPeople() + " чел.\n"
                 + "Возьмите паспорт и удобную одежду по погоде. Хорошей поездки!";
+    }
+
+    /**
+     * Время и место сбора + ссылка на карту – каждая на своей строке, с переводом строки в конце.
+     * Пусто, если в туре ничего из этого не заполнено.
+     */
+    static String meetingLines(Tour tour) {
+        StringBuilder text = new StringBuilder();
+        if (tour.getMeetingTime() != null && tour.getMeetingPoint() != null) {
+            text.append("📍 Сбор: ").append(TIME.format(tour.getMeetingTime())).append(", ").append(tour.getMeetingPoint()).append('\n');
+        } else if (tour.getMeetingTime() != null) {
+            text.append("📍 Сбор в ").append(TIME.format(tour.getMeetingTime())).append(". Место сбора пришлёт менеджер.\n");
+        } else if (tour.getMeetingPoint() != null) {
+            text.append("📍 Место сбора: ").append(tour.getMeetingPoint()).append(". Время пришлёт менеджер.\n");
+        }
+        if (tour.getMapUrl() != null) {
+            text.append("🗺 На карте: ").append(tour.getMapUrl()).append('\n');
+        }
+        return text.toString();
     }
 
     private static String tripLine(TripDate date) {

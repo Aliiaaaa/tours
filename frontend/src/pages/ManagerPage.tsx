@@ -4,12 +4,14 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAsync } from '../hooks/useAsync';
 import { CANCEL_REASON_LABEL, COUNTRY_LABEL, TRIP_STATUS_LABEL, bookingsWord, formatDay, formatSom, initialsOf, onlyDigits } from '../lib/format';
-import type { Booking, CancelReason, CurrentUser, ManagerTrip } from '../types';
+import type { Booking, CancelReason, Certificate, CurrentUser, ManagerTrip } from '../types';
 import { ErrorBox, Loading } from '../components/States';
 import { AdminToursPanel } from './AdminTours';
 import { ChangePasswordForm, StaffPanel } from './AdminStaff';
 import { ReportPanel } from './ReportPanel';
 import { BookingsPanel } from './ManagerBookings';
+import { SITE } from '../lib/site';
+import { CertificatesPanel } from './ManagerCertificates';
 
 interface Toast {
   text: string;
@@ -81,7 +83,7 @@ function ManagerHeader({ user, onLogout, onChangePassword }: {
   return (
     <header className="header">
       <div className="header-pill">
-        <Link to="/" className="logo">Kettik</Link>
+        <Link to="/" className="logo">{SITE.name}</Link>
         <nav className="nav" aria-label="Меню менеджера">
           <Link to="/manager" aria-current="page">Заявки</Link>
           <Link to="/">Сайт для клиентов</Link>
@@ -127,7 +129,7 @@ function LoginForm({ onLogin }: { onLogin: (user: CurrentUser) => void }) {
     <main className="page slim">
       <div className="login-card">
         <h1 className="h-page">Вход для сотрудников</h1>
-        <p className="sublead">Войдите с почтой и паролем, которые выдал администратор Kettik.</p>
+        <p className="sublead">Войдите с почтой и паролем, которые выдал администратор.</p>
         <form className="form" onSubmit={submit} noValidate>
           <div className="field">
             <label htmlFor="login-username" className="label">Почта</label>
@@ -147,7 +149,7 @@ function LoginForm({ onLogin }: { onLogin: (user: CurrentUser) => void }) {
   );
 }
 
-type Section = 'bookings' | 'trips' | 'report' | 'tours' | 'staff';
+type Section = 'bookings' | 'trips' | 'certs' | 'report' | 'tours' | 'staff';
 
 function ManagerDashboard({ user, onLogout, onChangePassword, onUnauthorized }: {
   user: CurrentUser; onLogout: () => void; onChangePassword: () => void; onUnauthorized: () => void;
@@ -158,6 +160,9 @@ function ManagerDashboard({ user, onLogout, onChangePassword, onUnauthorized }: 
   const { data: settings } = useAsync(() => api.managerSettings().catch(() => ({ paymentDetails: '' })), []);
   // Для счётчика «Выезды» в меню: сколько выездов ждут решения
   const { data: trips, reload: reloadTrips } = useAsync(() => api.getTrips(30).catch(() => [] as ManagerTrip[]), []);
+  // Для счётчика «Сертификаты»: сколько новых заявок
+  const { data: certificates, reload: reloadCertificates } = useAsync(
+    () => api.getCertificates().catch(() => [] as Certificate[]), []);
   const [toast, setToast] = useState<Toast | null>(null);
   // /manager?tour=5 – сразу открыть редактор тура (например, из предпросмотра)
   const [params] = useSearchParams();
@@ -182,9 +187,11 @@ function ManagerDashboard({ user, onLogout, onChangePassword, onUnauthorized }: 
 
   const newCount = (data ?? []).filter((b) => b.status === 'NEW').length;
   const decisions = (trips ?? []).filter((t) => t.needsDecision).length;
+  const newCertificates = (certificates ?? []).filter((c) => c.status === 'NEW').length;
   const menu: { id: Section; label: string; badge?: number; adminOnly?: boolean }[] = [
     { id: 'bookings', label: 'Заявки', badge: newCount },
     { id: 'trips', label: 'Выезды', badge: decisions },
+    { id: 'certs', label: 'Сертификаты', badge: newCertificates },
     { id: 'report', label: 'Отчёт' },
     { id: 'tours', label: 'Туры', adminOnly: true },
     { id: 'staff', label: 'Сотрудники', adminOnly: true }
@@ -193,14 +200,14 @@ function ManagerDashboard({ user, onLogout, onChangePassword, onUnauthorized }: 
   return (
     <div className="cab">
       <aside className="cab-side">
-        <Link to="/" className="logo cab-logo">Kettik</Link>
+        <Link to="/" className="logo cab-logo">{SITE.name}</Link>
         <nav className="cab-nav" aria-label="Разделы кабинета">
           {menu.filter((m) => !m.adminOnly || isAdmin).map((m) => (
             <button key={m.id} type="button" aria-current={section === m.id ? 'page' : undefined} onClick={() => setSection(m.id)}>
               <span>{m.label}</span>
               {!!m.badge && (
                 <span className={`cab-badge ${m.id === 'trips' ? 'cab-badge-warn' : ''}`}
-                  title={m.id === 'trips' ? 'Выезды, по которым нужно решение' : 'Новые заявки'}>{m.badge}</span>
+                  title={m.id === 'trips' ? 'Выезды, по которым нужно решение' : m.id === 'certs' ? 'Новые заявки на сертификаты' : 'Новые заявки'}>{m.badge}</span>
               )}
             </button>
           ))}
@@ -222,6 +229,8 @@ function ManagerDashboard({ user, onLogout, onChangePassword, onUnauthorized }: 
       <main className="cab-main">
         {section === 'report' ? (
           <ReportPanel onError={handleError} />
+        ) : section === 'certs' ? (
+          <CertificatesPanel onError={handleError} onToast={(text) => setToast({ text })} onChanged={reloadCertificates} />
         ) : section === 'staff' && isAdmin ? (
           <StaffPanel currentLogin={user.username} onError={handleError} onToast={(text) => setToast({ text })} />
         ) : section === 'tours' && isAdmin ? (

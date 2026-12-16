@@ -299,6 +299,7 @@ public class AdminTourService {
         tour.setDepartureRules(Boolean.TRUE.equals(request.guaranteedDeparture()),
                 request.minGroupSize() == null ? 1 : request.minGroupSize());
         tour.setMeeting(request.meetingTime(), blankToNull(request.meetingPoint()));
+        tour.setMapUrl(blankToNull(request.mapUrl()));
         tour.setNotIncluded(cleanIncluded(request.notIncluded()));
     }
 
@@ -335,7 +336,7 @@ public class AdminTourService {
         return new AdminTourResponse(tour.getId(), tour.getName(), tour.getCountry(), tour.getKind(), tour.getDurationDays(),
                 tour.getPrice(), tour.getOldPrice(), tour.getPlace(), tour.getDescription(), List.copyOf(tour.getIncluded()),
                 tour.isGuaranteedDeparture(), tour.getMinGroupSize(), tour.isPublished(), photos, dates, hasBookings,
-                tour.getMeetingTime(), tour.getMeetingPoint(), List.copyOf(tour.getNotIncluded()),
+                tour.getMeetingTime(), tour.getMeetingPoint(), tour.getMapUrl(), List.copyOf(tour.getNotIncluded()),
                 tour.getProgramPdf() == null ? null : DtoMapper.photoUrl(tour.getProgramPdf()),
                 DtoMapper.programPages(tour));
     }

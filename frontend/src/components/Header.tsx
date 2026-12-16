@@ -5,6 +5,7 @@ import { useAccount } from '../store/AccountContext';
 import { initialsOf } from '../lib/format';
 import { CabinetNav, UserBlock } from './CabinetNav';
 import { Icon } from './Icon';
+import { SITE, whatsappUrl } from '../lib/site';
 
 const TOP_NAV = [
   { to: '/schedule', label: 'Расписание' },
@@ -47,7 +48,7 @@ export function Header() {
   return (
     <header className="header">
       <div className="header-pill" ref={menuRef}>
-        <Link to="/" className="logo">Kettik</Link>
+        <Link to="/" className="logo">{SITE.name}</Link>
         <nav className="nav" aria-label="Основное меню">
           <Link to="/" aria-current={location.pathname === '/' || TOURS_SECTION.test(location.pathname) ? 'page' : undefined}>
             Туры
@@ -58,25 +59,34 @@ export function Header() {
           ))}
         </nav>
         <div className="header-actions">
-          <a href="#" className="btn" onClick={(e) => e.preventDefault()}>
+          <a href={whatsappUrl()} className="btn header-wa" target="_blank" rel="noopener noreferrer" aria-label="Написать в WhatsApp">
             <Icon name="whatsapp" size={16} />
-            WhatsApp
+            <span className="header-wa-text">WhatsApp</span>
           </a>
           <button
             type="button"
             className="avatar-btn"
             aria-expanded={menuOpen}
             aria-haspopup="true"
-            aria-label="Личный кабинет"
+            aria-label="Меню и личный кабинет"
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {account ? initialsOf(account.name ?? '') : <Icon name="profile" size={18} />}
+            {/* На телефоне вместо аватара – кнопка ☰: в ней и меню сайта, и кабинет */}
+            <span className="avatar-face">{account ? initialsOf(account.name ?? '') : <Icon name="profile" size={18} />}</span>
+            <span className="avatar-burger"><Icon name={menuOpen ? 'close' : 'menu'} size={20} /></span>
             {badge > 0 && <span className="avatar-badge">{badge}</span>}
           </button>
         </div>
 
         {menuOpen && (
           <div className="menu">
+            {/* Меню сайта – только на телефоне, на компьютере оно в шапке */}
+            <nav className="menu-site-nav" aria-label="Меню сайта">
+              <Link to="/" className="nav-item">Туры</Link>
+              {TOP_NAV.map((item) => (
+                <NavLink key={item.to} to={item.to} className="nav-item">{item.label}</NavLink>
+              ))}
+            </nav>
             <div className="menu-user"><UserBlock /></div>
             {account === null && (
               <button type="button" className="btn btn-block menu-login" onClick={() => { setMenuOpen(false); requireLogin(); }}>

@@ -146,7 +146,7 @@ function periodLabel(r: Report): string {
 /** Короткий текст для шефа – вставить в WhatsApp или Telegram. */
 export function reportText(r: Report): string {
   const lines = [
-    `Отчёт Kettik – ${periodLabel(r).toLowerCase()}`,
+    `Отчёт – ${periodLabel(r).toLowerCase()}`,
     `Новых броней: ${r.newBookings} (${r.newPeople} чел.) на ${formatSom(r.newBookingsSum)}`,
     `Получено оплат: ${r.payments} на ${formatSom(r.paymentsSum)}`,
     `Отказов: ${r.cancelled}, не оплатили вовремя: ${r.expired}`,

@@ -4,6 +4,7 @@ import com.kettik.config.AppConfig;
 import com.kettik.controller.AdminController;
 import com.kettik.controller.AuthController;
 import com.kettik.controller.BookingController;
+import com.kettik.controller.CertificateController;
 import com.kettik.controller.ManagerController;
 import com.kettik.controller.TourController;
 import com.kettik.dto.BookingResponse;
@@ -15,6 +16,7 @@ import com.kettik.entity.TripStatus;
 import com.kettik.service.AdminTourService;
 import com.kettik.service.TripReminderService;
 import com.kettik.service.BookingService;
+import com.kettik.service.CertificateService;
 import com.kettik.service.TourService;
 import com.kettik.service.TripService;
 import org.junit.jupiter.api.Test;
@@ -50,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * (контроллеры + Spring Security), сервисы подменяем — база не нужна.
  */
 @WebMvcTest(controllers = {ManagerController.class, TourController.class, BookingController.class, AuthController.class,
-        AdminController.class})
+        AdminController.class, CertificateController.class})
 @Import({SecurityConfig.class, AppConfig.class, LoginAttemptLimiter.class})
 @TestPropertySource(properties = {"kettik.manager.username=manager", "kettik.manager.password=secret-pass",
         "kettik.admin.username=admin", "kettik.admin.password=admin-pass"})
@@ -73,6 +75,8 @@ class SecurityTest {
     private AdminTourService adminTourService;
     @MockitoBean
     private TripReminderService tripReminderService;
+    @MockitoBean
+    private CertificateService certificateService;
 
     private static BookingResponse booking(BookingStatus status) {
         return new BookingResponse(1L, 1L, "Ала-Арча", LocalDate.of(2027, 3, 6), "Алия", "+996 555 123 456",
@@ -320,5 +324,31 @@ class SecurityTest {
                 .andExpect(status().isNoContent());
         // После выхода сессия уничтожена — с ней больше никуда не пустят
         assertThat(session.isInvalid()).isTrue();
+    }
+
+    // ---------- Подарочные сертификаты ----------
+
+    private static final String CERTIFICATE_JSON =
+            "{\"buyerName\":\"Алия\",\"buyerPhone\":\"+996 555 123 456\",\"recipientName\":\"Мама\","
+                    + "\"kind\":\"AMOUNT\",\"amount\":5000}";
+
+    @Test
+    void certificateForm_withoutLogin_isAccepted() throws Exception {
+        mvc.perform(post("/api/certificates").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(CERTIFICATE_JSON))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void certificateForm_withoutRecipient_returns400() throws Exception {
+        mvc.perform(post("/api/certificates").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"buyerName\":\"Алия\",\"buyerPhone\":\"+996555123456\",\"kind\":\"AMOUNT\",\"amount\":5000}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void certificateRequests_onlyForManagers() throws Exception {
+        mvc.perform(get("/api/manager/certificates")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/manager/certificates").with(user("client").roles("USER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/manager/certificates").with(user("manager").roles("MANAGER"))).andExpect(status().isOk());
     }
 }

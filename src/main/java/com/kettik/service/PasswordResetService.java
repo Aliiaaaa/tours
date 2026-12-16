@@ -130,7 +130,7 @@ public class PasswordResetService {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailFrom);
         message.setTo(customer.getEmail());
-        message.setSubject("Kettik: сброс пароля");
+        message.setSubject("Сброс пароля");
         message.setText("""
                 Здравствуйте%s!
 
@@ -139,7 +139,7 @@ public class PasswordResetService {
 
                 Если вы не просили сбросить пароль, просто не обращайте внимания на это письмо.
 
-                Kettik
+                Команда туров
                 """.formatted(customer.getName() == null ? "" : ", " + customer.getName(), link));
         sender.send(message);
     }

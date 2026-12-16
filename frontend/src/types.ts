@@ -62,6 +62,8 @@ export interface TourDetails {
   /** Время сбора «07:00:00» или null */
   meetingTime: string | null;
   meetingPoint: string | null;
+  /** Ссылка на место сбора в 2ГИС (или другой карте) – необязательно */
+  mapUrl: string | null;
   /** Что не входит в стоимость */
   notIncluded: string[];
   /** Адрес PDF с программой или null */
@@ -259,6 +261,7 @@ export interface AdminTour {
   hasBookings: boolean;
   meetingTime: string | null;
   meetingPoint: string | null;
+  mapUrl: string | null;
   notIncluded: string[];
   programPdf: string | null;
   programPages: string[];
@@ -280,6 +283,8 @@ export interface TourForm {
   /** «07:00» или null */
   meetingTime: string | null;
   meetingPoint: string;
+  /** Ссылка на 2ГИС, можно пусто */
+  mapUrl: string;
   notIncluded: string[];
 }
 
@@ -342,4 +347,43 @@ export interface TelegramStatus {
   status: 'WAITING' | 'CONFIRMED' | 'EXPIRED';
   botOpened: boolean;
   account: Account | null;
+}
+
+// ---------- Подарочные сертификаты ----------
+
+/** TOUR_DATE – тур на дату, TOUR_OPEN_DATE – тур с открытой датой, AMOUNT – на сумму */
+export type CertificateKind = 'TOUR_DATE' | 'TOUR_OPEN_DATE' | 'AMOUNT';
+export type CertificateStatus = 'NEW' | 'DONE' | 'CANCELLED';
+
+/** Форма на сайте – CreateCertificateRequest на бэкенде */
+export interface CertificateForm {
+  buyerName: string;
+  buyerPhone: string;
+  recipientName: string;
+  kind: CertificateKind;
+  tourId: number | null;
+  tripDateId: number | null;
+  amount: number | null;
+  people: number;
+  greeting: string;
+}
+
+/** Заявка на сертификат в кабинете менеджера */
+export interface Certificate {
+  id: number;
+  createdAt: string;
+  buyerName: string;
+  buyerPhone: string;
+  recipientName: string;
+  kind: CertificateKind;
+  tourId: number | null;
+  tourName: string | null;
+  tourDays: number | null;
+  departureDate: string | null;
+  amount: number | null;
+  people: number;
+  /** Сколько стоит; null – цена тура «по запросу» */
+  total: number | null;
+  greeting: string | null;
+  status: CertificateStatus;
 }

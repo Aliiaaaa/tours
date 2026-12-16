@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../api/client';
+import { SITE } from '../lib/site';
 import type { Account, AuthProviders } from '../types';
 import { rememberAfterLogin, type AfterLogin } from '../store/AccountContext';
 import { Icon } from './Icon';
@@ -102,7 +103,7 @@ export function LoginModal({ mode, next, onClose, onSuccess }: Props) {
     window.location.href = '/oauth2/authorization/google';
   }
 
-  const title = mode === 'link' ? 'Привязать Telegram' : 'Вход в Kettik';
+  const title = mode === 'link' ? 'Привязать Telegram' : `Вход в ${SITE.name}`;
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
