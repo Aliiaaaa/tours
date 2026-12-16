@@ -366,5 +366,5 @@ Organizer 1 ── * Tour 1 ── * TripDate 1 ── * Booking
 
 - [ ] интеграционные тесты с реальной базой (Testcontainers)
 - [x] Swagger / OpenAPI документация
-- [ ] миграции базы через Flyway (сейчас таблицы создаёт Hibernate, `ddl-auto=update`)
+- [x] миграции базы через Flyway (`src/main/resources/db/migration`, Hibernate только проверяет: `ddl-auto=validate`)
 - [ ] уменьшение фото на сервере (сейчас хранятся как загружены)
